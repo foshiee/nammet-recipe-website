@@ -281,3 +281,22 @@ test('temporary passwords', async () => {
   }
   assert.equal((await auth.changePassword('temp', 'Reset by themselves 6!', 'My very own password 4!', '10.0.0.2')).error, 'rate');
 });
+
+test('sign-in limits hold against a burst and only lock out the guesser', async () => {
+  await auth.createUser({ username: 'burst', password: 'The real password 7!', role: 'importer' });
+
+  // Attempts sent together are counted before their passwords are checked
+  const burst = await Promise.all(Array.from({ length: 20 }, (_, i) => auth.login('burst', `guess ${i}`, '10.9.0.1')));
+  assert.equal(burst.filter((r) => r.error === 'invalid').length, 5);
+  assert.equal(burst.filter((r) => r.error === 'rate').length, 15);
+  assert.equal((await auth.login('burst', 'The real password 7!', '10.9.0.1')).error, 'rate', 'the guessing address stays locked out');
+
+  // The real user, somewhere else, can still sign in, and that clears the count
+  const ok = await auth.login('burst', 'The real password 7!', '10.9.0.2');
+  assert.ok(ok.token);
+  assert.equal(auth.isRateLimited('10.9.0.2', 'burst'), false);
+
+  // One address can't run through many user names either
+  for (let i = 0; i < 10; i++) await auth.login(`nobody${i}`, 'wrong', '10.9.0.3');
+  assert.equal((await auth.login('burst', 'The real password 7!', '10.9.0.3')).error, 'rate');
+});

@@ -177,12 +177,12 @@ export async function changePassword(username, current, next, ip, keepToken, fil
   current = String(current || '');
   if (isRateLimited(ip, username)) return { error: 'rate' };
   checkPassword(next);
+  const succeeded = startAttempt(ip, username);
+  if (!succeeded) return { error: 'rate' };
   const user = (await readUsers(file)).find((u) => u.username === username);
   if (!user) throw new UserError(`There's no user called ${username}.`, 404);
-  if (!(await verifyPassword(current, user.passwordHash))) {
-    recordFailure(ip, username);
-    throw new UserError('Your current password is wrong.');
-  }
+  if (!(await verifyPassword(current, user.passwordHash))) throw new UserError('Your current password is wrong.');
+  succeeded();
   if (next.normalize('NFKC') === current.normalize('NFKC')) throw new UserError('Choose a password different from the current one.');
   const passwordHash = await hashPassword(next);
   const result = await changeUsers((users) => {
@@ -210,9 +210,15 @@ export async function deleteUser(username, { file } = {}) {
 
 /* ---------- rate limiting ---------- */
 
+// Failures are counted per IP address, per user name from that address, and per user name
+// from anywhere. The last limit is much looser, so guessing from one place only locks that
+// place out, while the real user can still sign in from elsewhere; it's there to slow
+// guessing spread over many addresses.
 const WINDOW_MS = 15 * 60 * 1000;
-const LIMITS = { ip: 10, user: 5 };
+const LIMITS = { ip: 10, pair: 5, user: 50 };
 const failures = new Map(); // key -> [timestamps]
+
+const limitKeys = (ip, username) => ({ ip: 'ip:' + ip, pair: `pair:${username}|${ip}`, user: 'user:' + username });
 
 function recent(key) {
   const now = Date.now();
@@ -223,11 +229,25 @@ function recent(key) {
 }
 
 export function isRateLimited(ip, username) {
-  return recent('ip:' + ip).length >= LIMITS.ip || recent('user:' + username).length >= LIMITS.user;
+  return Object.entries(limitKeys(ip, username)).some(([kind, key]) => recent(key).length >= LIMITS[kind]);
 }
 
-function recordFailure(ip, username) {
-  for (const key of ['ip:' + ip, 'user:' + username]) failures.set(key, [...recent(key), Date.now()]);
+// Checks the limits and counts the attempt as a failure in one step, before the password is
+// checked, so attempts sent at the same time can't all slip under the limit. Returns null when
+// limited, otherwise a function to call if the password turns out right.
+function startAttempt(ip, username) {
+  if (isRateLimited(ip, username)) return null;
+  const t = Date.now();
+  const keys = limitKeys(ip, username);
+  for (const key of Object.values(keys)) failures.set(key, [...recent(key), t]);
+  return function succeeded() {
+    failures.delete(keys.pair);
+    failures.delete(keys.user);
+    const list = failures.get(keys.ip) || [];
+    const i = list.indexOf(t);
+    if (i >= 0) list.splice(i, 1);
+    if (!list.length) failures.delete(keys.ip);
+  };
 }
 
 /* ---------- sessions ---------- */
@@ -241,16 +261,14 @@ export async function login(username, password, ip) {
   username = String(username || '').trim().toLowerCase();
   password = String(password || '');
 
-  if (isRateLimited(ip, username)) return { error: 'rate' };
+  const succeeded = startAttempt(ip, username);
+  if (!succeeded) return { error: 'rate' };
 
   const user = (await readUsers()).find((u) => u.username === username);
   const ok = await verifyPassword(password, user ? user.passwordHash : DUMMY_HASH);
-  if (!user || !ok || !ROLES.includes(roleOf(user))) {
-    recordFailure(ip, username);
-    return { error: 'invalid' };
-  }
+  if (!user || !ok || !ROLES.includes(roleOf(user))) return { error: 'invalid' };
 
-  failures.delete('user:' + username);
+  succeeded();
   const token = crypto.randomBytes(32).toString('base64url');
   const pub = publicUser(user);
   sessions.set(token, { ...pub, expires: Date.now() + config.sessionHours * 3600e3 });

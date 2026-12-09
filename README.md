@@ -161,7 +161,7 @@ Keep quantities in the ingredient list rather than in step text. Ingredient amou
 
 The import service is built to sit on the public internet behind HTTPS:
 
-- Passwords are hashed with scrypt, and logins are rate-limited per IP and per username.
+- Passwords are hashed with scrypt, and logins are rate-limited per IP and per username, in a way that stops guessing without letting anyone lock the real user out.
 - Sessions use `SameSite=Strict` cookies, and every POST needs an `X-Requested-With` header as CSRF protection.
 - Passwords an admin sets are temporary; the user must change theirs before doing anything else. There is no self-service password reset.
 - URL imports refuse private and internal addresses, check every redirect hop, and cap size and time, to prevent server-side request forgery.
