@@ -262,11 +262,12 @@ Traefik ends HTTPS, so passwords and session cookies are encrypted between the b
 What the service does to protect itself:
 
 - Passwords are hashed with scrypt.
-- Sign-in is limited to 5 failures per user name and 10 per IP address in 15 minutes.
+- Sign-in is limited to 10 failures per IP address and 5 per user name from one address in 15 minutes, so someone guessing only locks out their own address and the real user can still sign in from elsewhere. A looser limit of 50 failures per user name from anywhere slows guessing spread over many addresses. Attempts count before the password is checked, so sending many at once doesn't get around the limits.
 - Sessions use random tokens in `HttpOnly; Secure; SameSite=Strict` cookies, and every POST must carry a custom header, which blocks cross-site requests.
 - Web-address imports refuse private, loopback and cloud-metadata addresses, including through redirects.
+- nginx sends a Content-Security-Policy that only lets the page run the site's own scripts, and forbids other sites from framing it, along with `X-Content-Type-Options: nosniff` and a `Referrer-Policy`.
 - Uploads are limited to 20 MB, and file types are identified from their contents, not their names.
-- Photos are scaled down and re-saved as JPEG in the browser before they're uploaded, which drops the camera's metadata, such as where the photo was taken. The server then accepts only JPEG files under 5 MB, removes any metadata again, and writes them only to the photos folder under a name made from the recipe and the file's contents. It only deletes photos it named itself. A web page's photo is downloaded with the same protections as the page.
+- Photos are scaled down and re-saved as JPEG in the browser before they're uploaded, which drops the camera's metadata, such as where the photo was taken. The server then accepts only JPEG files under 5 MB, removes any metadata again (including between the scans of a progressive JPEG and anything after the image ends), and writes them only to the photos folder under a name made from the recipe and the file's contents. It only deletes photos it named itself. A web page's photo is downloaded with the same protections as the page.
 - A recipe's `image` can only name a file in the site's own photos folder, so pages never load anything from other sites.
 - Recipe files are written atomically and never overwrite an existing recipe unless you confirm.
 - Admin routes need the admin role, and import routes need the importer or admin role. Role changes and removals apply to open sessions straight away, and a password reset signs that user out everywhere.

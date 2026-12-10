@@ -31,7 +31,8 @@
 //   POST /api/admin/users/update   { username, role?, password? }
 //   POST /api/admin/users/delete   { username }
 //
-// With DEMO_MODE on, the routes listed in demo.js give 403 to signed-in users.
+// With DEMO_MODE on, the routes listed in demo.js give 403 to signed-in users, and imports
+// that need Claude are capped (429 once used up).
 //
 // Every POST must carry the header "X-Requested-With: nammet". Browsers won't
 // send a custom header cross-site without a CORS preflight, which this server
@@ -49,7 +50,7 @@ import { testKey, LlmError } from './import/llm.js';
 import { validateRecipe } from './import/validate.js';
 import { readRecipeFile, saveRecipe, SaveError } from './save.js';
 import * as photos from './photos.js';
-import { demoBlocked } from './demo.js';
+import { demoBlocked, checkDemoAiImport, DemoLimitError } from './demo.js';
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -70,6 +71,13 @@ function send(res, status, body, headers = {}) {
     ...headers
   });
   res.end(data);
+}
+
+// User-supplied text for a log line: control characters (which could start a fake line)
+// become "?", and it's cut short.
+function logText(s, max = 200) {
+  const t = String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, '?');
+  return t.length > max ? t.slice(0, max) + '…' : t;
 }
 
 function cookies(req) {
@@ -216,21 +224,23 @@ const routes = {
     const user = requireImporter(req);
     if (importsRunning >= MAX_IMPORTS) throw new HttpError(503, 'Several imports are already running. Try again in a moment.');
     importsRunning++;
+    const ip = clientIp(req);
+    const opts = { beforeClaude: () => checkDemoAiImport(ip) };
     try {
       let result;
       let what;
       if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
         const file = await readUpload(req);
-        what = `file ${file.filename || '(unnamed)'} (${file.buffer.length} bytes)`;
-        result = await importFile(file.buffer);
+        what = `file ${file.filename ? logText(file.filename) : '(unnamed)'} (${file.buffer.length} bytes)`;
+        result = await importFile(file.buffer, opts);
       } else {
         const body = await readJson(req, config.maxUploadBytes);
         if (body.url) {
-          what = `url ${body.url}`;
-          result = await importUrl(body.url, config.maxFetchBytes);
+          what = `url ${logText(body.url)}`;
+          result = await importUrl(body.url, config.maxFetchBytes, opts);
         } else {
           what = `text (${String(body.text || '').length} chars)`;
-          result = await importText(body.text);
+          result = await importText(body.text, opts);
         }
       }
       console.log(`import by ${user.username}: ${what} -> ${result.method}`);
@@ -413,7 +423,7 @@ const server = http.createServer(async (req, res) => {
     }
     await handler(req, res);
   } catch (e) {
-    const known = [HttpError, ImportError, SaveError, LlmError, settings.SettingsError, auth.UserError, photos.PhotoError];
+    const known = [HttpError, ImportError, SaveError, LlmError, settings.SettingsError, auth.UserError, photos.PhotoError, DemoLimitError];
     const status = known.some((k) => e instanceof k) ? e.status : 500;
     if (status === 500) console.error(`${req.method} ${pathname}:`, e);
     if (!res.headersSent) send(res, status, status === 500 ? { error: 'Something went wrong on the server.' } : { error: e.message, ...e.data });
