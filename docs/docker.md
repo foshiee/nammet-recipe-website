@@ -33,7 +33,8 @@ The site is now on port 8080. Point your reverse proxy at it, then work through 
 Over plain `http://localhost:8080` the browser won't keep the session cookie, so signing in fails. For a local trial only, turn the secure cookie off:
 
 ```sh
-docker run -d --name nammet-test -p 8080:80 -e COOKIE_SECURE=false ghcr.io/foshiee/nammet-recipe-website:latest
+docker run -d --name nammet-test -p 8080:80 -e COOKIE_SECURE=false \
+  ghcr.io/foshiee/nammet-recipe-website:latest
 docker exec -it nammet-test add-user tester --role admin --permanent
 ```
 
@@ -60,8 +61,8 @@ The site's look (`theme/`) needs no volume: the service writes it from `settings
 To back up, copy the three volumes. For example, for named volumes:
 
 ```sh
-docker run --rm -v nammet-recipes:/r -v nammet-photos:/p -v nammet-data:/d -v "$PWD":/backup alpine \
-  tar czf /backup/nammet-backup.tar.gz /r /p /d
+docker run --rm -v nammet-recipes:/r -v nammet-photos:/p -v nammet-data:/d \
+  -v "$PWD":/backup alpine tar czf /backup/nammet-backup.tar.gz /r /p /d
 ```
 
 ## Settings
