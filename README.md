@@ -132,8 +132,9 @@ cd opt/nammet-api
 npm install
 USERS_FILE=./dev-users.json node tools/add-user.js tester --role admin --permanent
 mkdir -p ../../var/www/nammet/theme
-USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json THEME_DIR=../../var/www/nammet/theme \
-  RECIPES_DIR=../../var/www/nammet/recipes PHOTOS_DIR=../../var/www/nammet/photos \
+USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json \
+  THEME_DIR=../../var/www/nammet/theme RECIPES_DIR=../../var/www/nammet/recipes \
+  PHOTOS_DIR=../../var/www/nammet/photos \
   DEV_STATIC_ROOT=../../var/www/nammet COOKIE_SECURE=false node server.js
 ```
 

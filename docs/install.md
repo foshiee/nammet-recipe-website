@@ -120,7 +120,8 @@ sudo install -d -m 0755 -o nammet -g nammet /var/www/nammet/theme /var/www/namme
 ### 6. Install the website and the service code
 
 ```sh
-sudo install -m 0644 var/www/nammet/index.html var/www/nammet/app.js var/www/nammet/style.css var/www/nammet/robots.txt /var/www/nammet/
+sudo install -m 0644 var/www/nammet/index.html var/www/nammet/app.js \
+  var/www/nammet/style.css var/www/nammet/robots.txt /var/www/nammet/
 sudo install -d -m 0755 /var/www/nammet/fonts
 sudo install -m 0644 var/www/nammet/fonts/* /var/www/nammet/fonts/
 sudo restorecon -Rv /var/www/nammet   # SELinux labels
@@ -173,7 +174,8 @@ This creates the first admin. Everyone else can be added from the admin page. Pa
 
 ```sh
 cd /opt/nammet-api
-sudo -u nammet USERS_FILE=/var/lib/nammet/users.json node tools/add-user.js yourname --role admin
+sudo -u nammet USERS_FILE=/var/lib/nammet/users.json \
+  node tools/add-user.js yourname --role admin
 cd -
 ```
 
@@ -205,9 +207,11 @@ getsebool httpd_can_network_connect     # httpd_can_network_connect --> on
 ```sh
 sudo install -m 0644 etc/nginx/nginx.conf /etc/nginx/nginx.conf
 sudo install -m 0644 etc/nginx/conf.d/nginx-nammet.conf /etc/nginx/conf.d/nammet.conf
-sudo nano /etc/nginx/conf.d/nammet.conf     # set Traefik's address, uncomment the three real-IP lines
+# set Traefik's address, uncomment the three real-IP lines
+sudo nano /etc/nginx/conf.d/nammet.conf
 sudo nginx -t && sudo systemctl enable --now nginx && sudo systemctl reload nginx
-sudo firewall-cmd --permanent --add-service=http && sudo firewall-cmd --reload   # so Traefik can reach port 80
+# so Traefik can reach port 80
+sudo firewall-cmd --permanent --add-service=http && sudo firewall-cmd --reload
 ```
 
 The main `nginx.conf` is the stock one with its sample server blocks commented out, so `nammet.conf` is the only site.
@@ -239,7 +243,8 @@ Traefik ends HTTPS, so passwords and session cookies are encrypted between the b
 
   ```sh
   sudo firewall-cmd --permanent --remove-service=http
-  sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="TRAEFIK_IP/32" port port="80" protocol="tcp" accept'
+  sudo firewall-cmd --permanent \
+    --add-rich-rule='rule family="ipv4" source address="TRAEFIK_IP/32" port port="80" protocol="tcp" accept'
   sudo firewall-cmd --reload
   ```
 
@@ -251,8 +256,10 @@ Traefik ends HTTPS, so passwords and session cookies are encrypted between the b
 - **Behind Cloudflare, nginx trusts Cloudflare's ranges too.** Otherwise the first column of `access.log` shows Cloudflare addresses (such as `172.70.x.x`) instead of visitors, and the rate limits count per Cloudflare server. Write the ranges to a file, then uncomment the `include` line under the real-IP lines in `nammet.conf`:
 
   ```sh
-  { curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; echo; } \
-    | grep -E '^[0-9a-f]' | sed 's/.*/set_real_ip_from &;/' | sudo tee /etc/nginx/cloudflare-ips.inc
+  { curl -s https://www.cloudflare.com/ips-v4; echo
+    curl -s https://www.cloudflare.com/ips-v6; echo; } \
+    | grep -E '^[0-9a-f]' | sed 's/.*/set_real_ip_from &;/' \
+    | sudo tee /etc/nginx/cloudflare-ips.inc
   sudo nginx -t && sudo systemctl reload nginx
   ```
 
@@ -331,8 +338,9 @@ cd opt/nammet-api
 npm install
 USERS_FILE=./dev-users.json node tools/add-user.js tester --role admin --permanent
 mkdir -p ../../var/www/nammet/theme
-USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json THEME_DIR=../../var/www/nammet/theme \
-  RECIPES_DIR=../../var/www/nammet/recipes PHOTOS_DIR=../../var/www/nammet/photos \
+USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json \
+  THEME_DIR=../../var/www/nammet/theme RECIPES_DIR=../../var/www/nammet/recipes \
+  PHOTOS_DIR=../../var/www/nammet/photos \
   DEV_STATIC_ROOT=../../var/www/nammet COOKIE_SECURE=false node server.js
 ```
 

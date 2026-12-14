@@ -1,0 +1,478 @@
+/* The Nammet design system on the docs site: a printed page with ink rules
+   instead of boxes, tomato for links, a saffron highlighter for what's active
+   and mono for labels and code. The colours, fonts and radius copy
+   var/www/nammet/style.css; keep them in sync. Zensical's own variables
+   (--md-*) are pointed at them below, then a few rules restyle its parts. */
+
+@font-face { font-family: "Besley"; font-style: normal; font-weight: 400 900; font-display: swap; src: url("../assets/fonts/besley.woff2") format("woff2"); }
+@font-face { font-family: "Besley"; font-style: italic; font-weight: 400 900; font-display: swap; src: url("../assets/fonts/besley-italic.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-style: normal; font-weight: 400 800; font-display: swap; src: url("../assets/fonts/schibsted-grotesk.woff2") format("woff2"); }
+@font-face { font-family: "Fragment Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("../assets/fonts/fragment-mono.woff2") format("woff2"); }
+
+/* Paper (light) */
+:root,
+[data-md-color-scheme="default"] {
+  --bg: #f5f1e8;
+  --ink: #1c1a15;
+  --muted: #5d574b;
+  --line: #d9d2c2;
+  --line-strong: #857d6b;
+  --accent: #b23218;
+  --on-accent: #fcfaf4;
+  --highlight: #f3cd4f;
+  --on-highlight: #1c1a15;
+  --tint: #efe1d3;
+  --field: #fcfaf4;
+  --danger: #7e1d12;
+  /* The search dialog reads these as RGB triplets: field, line, ink, bg. */
+  --color-background: 252 250 244;
+  --color-background-subtle: 217 210 194;
+  --color-foreground: 28 26 21;
+  --color-backdrop: 245 241 232;
+  --font-heading: Besley, "Clarendon", "Century Schoolbook", Georgia, serif;
+  --font-body: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Fragment Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --radius: 2px;
+}
+
+/* Night kitchen (dark) */
+[data-md-color-scheme="slate"] {
+  --bg: #171612;
+  --ink: #ece7db;
+  --muted: #a69f8f;
+  --line: #35322b;
+  --line-strong: #736c5e;
+  --accent: #ee7b5e;
+  --on-accent: #171612;
+  --highlight: #e3b53c;
+  --on-highlight: #171612;
+  --tint: #3b2720;
+  --field: #201e19;
+  --danger: #ff9d8c;
+  --color-background: 32 30 25;
+  --color-background-subtle: 53 50 43;
+  --color-foreground: 236 231 219;
+  --color-backdrop: 23 22 18;
+}
+
+/* Zensical's variables, in both schemes. */
+[data-md-color-scheme] {
+  --md-text-font-family: var(--font-body);
+  --md-code-font-family: var(--font-mono);
+
+  --md-default-bg-color: var(--bg);
+  --md-default-bg-color--light: var(--bg);
+  --md-default-bg-color--lighter: var(--bg);
+  --md-default-bg-color--lightest: var(--bg);
+  --md-default-fg-color: var(--ink);
+  --md-default-fg-color--light: var(--muted);
+  --md-default-fg-color--lighter: var(--line-strong);
+  --md-default-fg-color--lightest: var(--line);
+
+  --md-primary-fg-color: var(--accent);
+  --md-primary-fg-color--light: var(--accent);
+  --md-primary-fg-color--dark: var(--accent);
+  --md-primary-bg-color: var(--on-accent);
+  --md-primary-bg-color--light: var(--on-accent);
+  --md-accent-fg-color: var(--ink);
+  --md-accent-fg-color--transparent: transparent;
+  --md-accent-bg-color: var(--bg);
+  --md-accent-bg-color--light: var(--bg);
+
+  --md-typeset-color: var(--ink);
+  --md-typeset-a-color: var(--accent);
+  --md-typeset-mark-color: var(--highlight);
+  --md-typeset-table-color: var(--line);
+  --md-typeset-table-color--light: transparent;
+  --md-typeset-kbd-color: var(--field);
+  --md-typeset-kbd-accent-color: var(--field);
+  --md-typeset-kbd-border-color: var(--line-strong);
+
+  --md-code-fg-color: var(--ink);
+  --md-code-bg-color: var(--field);
+  --md-code-bg-color--light: var(--field);
+  --md-code-bg-color--lighter: var(--field);
+  --md-code-hl-color: var(--highlight);
+  --md-code-hl-color--light: var(--tint);
+  --md-code-hl-number-color: var(--accent);
+  --md-code-hl-special-color: var(--accent);
+  --md-code-hl-function-color: var(--ink);
+  --md-code-hl-constant-color: var(--accent);
+  --md-code-hl-keyword-color: var(--ink);
+  --md-code-hl-string-color: var(--accent);
+  --md-code-hl-name-color: var(--ink);
+  --md-code-hl-operator-color: var(--muted);
+  --md-code-hl-punctuation-color: var(--muted);
+  --md-code-hl-comment-color: var(--muted);
+  --md-code-hl-generic-color: var(--muted);
+  --md-code-hl-variable-color: var(--ink);
+
+  --md-admonition-fg-color: var(--ink);
+  --md-admonition-bg-color: var(--bg);
+  --md-footer-fg-color: var(--ink);
+  --md-footer-fg-color--light: var(--muted);
+  --md-footer-fg-color--lighter: var(--muted);
+  --md-footer-bg-color: var(--bg);
+  --md-footer-bg-color--dark: var(--bg);
+
+  --md-shadow-z1: none;
+  --md-shadow-z2: none;
+  --md-shadow-z3: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+/* Headings: Besley titles; h2 is a mono label on a 2px ink rule. */
+[data-md-color-scheme] .md-typeset h1,
+[data-md-color-scheme] .md-typeset h3,
+[data-md-color-scheme] .md-header__title {
+  color: var(--ink);
+}
+
+.md-typeset {
+  font-size: 0.85rem;
+  line-height: 1.55;
+  letter-spacing: 0;
+}
+
+.md-typeset h1 {
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 2.2em;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin-bottom: 0.8em;
+}
+
+/* The page title's hidden permalink can wrap onto an empty line on phones. */
+.md-typeset h1 .headerlink {
+  display: none;
+}
+
+[data-md-color-scheme] .md-typeset h2 {
+  margin: 2.4em 0 1em;
+  padding-top: 0.6rem;
+  border-top: 2px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+[data-md-color-scheme] .md-typeset h3 {
+  font-family: var(--font-heading);
+  font-size: 1.2em;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+[data-md-color-scheme] .md-typeset h4,
+[data-md-color-scheme] .md-typeset h5,
+[data-md-color-scheme] .md-typeset h6 {
+  color: var(--ink);
+}
+
+.md-typeset p,
+.md-typeset ul,
+.md-typeset ol {
+  max-width: 38rem;
+}
+
+/* Links: tomato, hover to ink. */
+.md-typeset a {
+  text-underline-offset: 0.15em;
+}
+
+.md-typeset a:hover,
+.md-typeset a:focus {
+  color: var(--ink);
+}
+
+/* Focus: a solid ink outline everywhere. */
+:focus-visible,
+.md-typeset a:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Header: a plain band on the page with a double rule under it, no
+   translucency, blur or shadow. */
+.md-header {
+  background-color: var(--bg);
+  color: var(--ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 4px double var(--ink);
+}
+
+.md-header--shadow {
+  box-shadow: none;
+}
+
+.md-header__title {
+  font-family: var(--font-heading);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.md-header__button.md-logo img,
+.md-header__button.md-logo svg {
+  border-radius: var(--radius);
+}
+
+.md-tabs {
+  background-color: var(--bg);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+/* Navigation: the current page wears the highlighter. */
+.md-nav__title,
+.md-nav--secondary .md-nav__title {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.md-nav__link {
+  border-radius: var(--radius);
+}
+
+.md-nav--primary .md-nav__item .md-nav__link--active,
+.md-nav__item .md-nav__link--active {
+  color: var(--on-highlight);
+  background: var(--highlight);
+}
+
+.md-nav--primary .md-nav__link[href]:hover:not(.md-nav__link--active),
+.md-nav--primary .md-nav__link[for]:hover:not(.md-nav__link--active) {
+  color: var(--ink);
+  background-color: transparent;
+  text-decoration: underline;
+}
+
+/* The table of contents on the right: plain links, ink on hover. */
+.md-nav--secondary .md-nav__link--active {
+  color: var(--ink);
+  background: transparent;
+  text-decoration: underline;
+}
+
+/* Search: a field, not a pill. Hover inverts, like the app's buttons. */
+.md-search__button,
+[data-md-color-scheme] .md-search__button {
+  color: var(--ink);
+  background-color: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.md-search__button:hover,
+.md-search__button:focus,
+[data-md-color-scheme] .md-search__button:hover,
+[data-md-color-scheme] .md-search__button:focus {
+  color: var(--bg);
+  background-color: var(--ink);
+  border-color: var(--ink);
+}
+
+.md-search__button:hover::before,
+.md-search__button:focus::before {
+  background-color: var(--bg);
+}
+
+.md-search__button::after {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.md-search__button:hover::after,
+.md-search__button:focus::after {
+  color: var(--bg);
+  border-color: var(--bg);
+}
+
+.md-search__form {
+  background-color: var(--field);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+.md-search__input {
+  font-family: var(--font-body);
+  color: var(--ink);
+}
+
+.md-search-result mark {
+  color: var(--on-highlight);
+  background-color: var(--highlight);
+}
+
+/* Code: mono on the field colour, square corners, no shadow. */
+.md-typeset code,
+.md-typeset kbd,
+.md-typeset pre > code {
+  border-radius: var(--radius);
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--line);
+  box-shadow: none;
+  /* Smaller than inline code so long commands fit without scrolling. */
+  font-size: 0.7em;
+  padding-left: 1em;
+  padding-right: 1em;
+}
+
+.md-typeset :not(pre) > code {
+  border: 1px solid var(--line);
+  padding: 0.1em 0.35em;
+}
+
+/* Tables: rules, not a box. A 2px ink rule opens, hairlines divide. */
+.md-typeset table:not([class]) {
+  font-size: 0.85em;
+  background-color: transparent;
+  border: 0;
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+}
+
+.md-typeset table:not([class]) th {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 1px solid var(--ink);
+}
+
+.md-typeset table:not([class]) th,
+.md-typeset table:not([class]) td {
+  padding: 0.75em 1em 0.75em 0;
+}
+
+.md-typeset table:not([class]) td {
+  border-top: 1px solid var(--line);
+}
+
+/* Field names in narrow columns break between words, not inside them. */
+.md-typeset table:not([class]) code {
+  word-break: normal;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+/* Notes (admonitions): a ruled block with a mono label, no coloured edge. */
+.md-typeset .admonition,
+.md-typeset details {
+  border: 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  font-size: inherit;
+  padding: 0;
+}
+
+.md-typeset .admonition-title,
+.md-typeset summary {
+  background-color: transparent;
+  border: 0;
+  padding-left: 0;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.md-typeset .admonition-title::before,
+.md-typeset summary::before {
+  display: none;
+}
+
+.md-typeset .admonition > :not(.admonition-title),
+.md-typeset details > :not(summary) {
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.md-typeset .admonition.danger,
+.md-typeset .admonition.error,
+.md-typeset .admonition.failure {
+  border-top-color: var(--danger);
+}
+
+/* Highlighted text: the saffron marker. */
+.md-typeset mark {
+  color: var(--on-highlight);
+  background-color: var(--highlight);
+}
+
+/* Images: photo corners, nothing else. */
+.md-typeset img {
+  border-radius: var(--radius);
+}
+
+/* Footer: a hairline, no grey slab. */
+.md-footer,
+.md-footer-meta {
+  background-color: var(--bg);
+  color: var(--muted);
+}
+
+.md-footer {
+  border-top: 1px solid var(--line);
+}
+
+.md-footer__title,
+.md-footer__direction {
+  color: var(--muted);
+}
+
+.md-footer__link:hover .md-footer__title {
+  color: var(--ink);
+}
+
+.md-copyright,
+.md-copyright a {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  color: var(--muted);
+}
+
+/* Copy button and other small controls keep square corners. */
+.md-clipboard,
+.md-top {
+  border-radius: var(--radius);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
