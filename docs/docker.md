@@ -73,6 +73,7 @@ Set these with `-e` or under `environment:` in the compose file.
 |---|---|---|
 | `ANTHROPIC_API_KEY` | empty | Needed only for PDF, photo and text imports. You can add it on the admin page instead, which takes priority. |
 | `MODEL`, `EFFORT` | `claude-sonnet-5-5`, `medium` | Also settable on the admin page. See [what imports cost](install.md#cost-of-claude-imports). |
+| `AI_FALLBACKS` | `true` | Retries a refused import on another model. Skipped for Haiku models, which don't support it. |
 | `REAL_IP_FROM` | empty | The reverse proxy's addresses or CIDR ranges, comma-separated. See below. |
 | `COOKIE_SECURE` | `true` | Keep it on. Turn it off only for a local trial. |
 | `SESSION_HOURS` | `168` | How long a sign-in lasts. |
