@@ -78,6 +78,7 @@ Set these with `-e` or under `environment:` in the compose file.
 | `MAX_UPLOAD_MB`, `MAX_FETCH_MB` | `20`, `5` | Size limits for uploads and fetched web pages. |
 | `DEMO_MODE` | `false` | For a public demo with a shared admin login. See [below](#running-a-public-demo). |
 | `DEMO_HINT` | empty | Text shown on the sign-in screen, such as the demo login. Up to 200 characters, and public. |
+| `DEMO_AI_IMPORTS`, `DEMO_AI_IMPORTS_TOTAL` | `10`, `100` | In demo mode, how many imports that need Claude each visitor address and the whole site get per 24 hours. `0` turns them off. |
 
 The other variables in [api.env.example](https://github.com/foshiee/nammet-recipe-website/blob/master/etc/nammet/api.env.example) are set by the image and shouldn't need changing.
 
@@ -102,7 +103,7 @@ Don't publish the container's port anywhere but to the proxy. Docker's published
 
 1. Set `DEMO_MODE=true`, and `DEMO_HINT` to the login you're handing out, for example `Demo login: demo / Demo-pass-1234`.
 2. Create the demo user with a permanent password, since it can't be changed from the site: `docker exec -it nammet add-user demo --role admin --permanent`. The password can be piped in on stdin for a script.
-3. Leave `ANTHROPIC_API_KEY` empty, or use a key with a low spend limit set in the Anthropic console. Without a key, recipe files and most recipe sites still import. Lowering `MAX_UPLOAD_MB` helps too.
+3. Leave `ANTHROPIC_API_KEY` empty, or use a key with a low spend limit set in the Anthropic console. Without a key, recipe files and most recipe sites still import. With one, imports that need Claude (PDFs, photos, plain text and pages without recipe markup) are capped at `DEMO_AI_IMPORTS` per visitor address and `DEMO_AI_IMPORTS_TOTAL` for the whole site per 24 hours, 10 and 100 by default. Lowering `MAX_UPLOAD_MB` helps too.
 4. Reset the site on a schedule, for example a nightly cron job that removes the container and its three volumes, starts it again and re-runs `add-user`. This puts back the look visitors changed and the recipes you want to show.
 
 Add the demo's recipes and photos before turning `DEMO_MODE` on, or copy them into the volumes, since the site can't save them once it's on.

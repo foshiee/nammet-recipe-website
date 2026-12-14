@@ -51,6 +51,24 @@ test('metadata is stripped, image data kept', () => {
   assert.ok(out.includes('not a segment'));
 });
 
+test('metadata between scans and after the end of the image is stripped too', () => {
+  const soi = Buffer.from([0xff, 0xd8]);
+  const eoi = Buffer.from([0xff, 0xd9]);
+  // Image data with a stuffed 0xff, a restart marker and fill bytes, which all stay
+  const data = (s) => Buffer.concat([Buffer.from(s), Buffer.from([0xff, 0x00, 0x12, 0xff, 0xd3, 0x34, 0xff, 0xff])]);
+  const scan1 = Buffer.concat([segment(0xda, 'scan-1'), data('first pass')]);
+  const scan2 = Buffer.concat([segment(0xc4, 'tables'), segment(0xda, 'scan-2'), data('second pass')]);
+  const progressive = (...between) => Buffer.concat([soi, JFIF, scan1, ...between, scan2, eoi]);
+
+  const out = photos.stripJpegMetadata(Buffer.concat([progressive(EXIF, COMMENT), Buffer.from('appended GPS 51.5N')]));
+  assert.deepEqual(out, progressive());
+  assert.ok(!out.includes('GPS'));
+  assert.ok(!out.includes('taken at home'));
+
+  // Without an end-of-image marker the file is refused
+  assert.throws(() => photos.stripJpegMetadata(Buffer.concat([soi, JFIF, scan1])), (e) => e.status === 415);
+});
+
 test('only JPEG is accepted', () => {
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   assert.throws(() => photos.stripJpegMetadata(png), (e) => e.status === 415);

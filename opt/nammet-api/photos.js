@@ -29,26 +29,41 @@ export class PhotoError extends Error {
 const isJpeg = (b) => b.length > 4 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
 const ICC = Buffer.from('ICC_PROFILE\0', 'latin1');
 
-// Copies the segments before the image data, leaving out APP1 and APP3-APP15 (EXIF, XMP,
-// maker notes) and comments. APP2 is kept only when it's a colour profile.
+// Copies the image, leaving out APP1 and APP3-APP15 segments (EXIF, XMP, maker notes) and
+// comments wherever they are, including between the scans of a progressive JPEG, and
+// anything after the end-of-image marker. APP2 is kept only when it's a colour profile.
 export function stripJpegMetadata(b) {
   const bad = () => new PhotoError("That photo couldn't be read. Try another one.", 415);
   if (!isJpeg(b)) throw new PhotoError('Photos must be JPEG images.', 415);
   const parts = [b.subarray(0, 2)];
   let i = 2;
-  while (i + 4 <= b.length) {
-    if (b[i] !== 0xff) throw bad();
+  let scanned = false; // past the first start-of-scan, where image data runs between markers
+  while (i < b.length) {
+    if (scanned) {
+      // Image data: 0xff is only a marker when not followed by 0x00 (a stuffed byte),
+      // a restart marker (0xd0-0xd7) or another 0xff (fill)
+      const start = i;
+      while (i + 1 < b.length && !(b[i] === 0xff && b[i + 1] !== 0x00 && b[i + 1] !== 0xff && (b[i + 1] < 0xd0 || b[i + 1] > 0xd7))) i++;
+      if (i + 1 >= b.length) throw bad(); // no end-of-image marker
+      parts.push(b.subarray(start, i));
+    }
+    if (i + 2 > b.length || b[i] !== 0xff) throw bad();
     const marker = b[i + 1];
     if (marker === 0xff) { i++; continue; } // padding
-    const end = i + 2 + b.readUInt16BE(i + 2);
-    if (end > b.length || end < i + 4) throw bad();
-    if (marker === 0xda) { // start of scan: the rest is image data
-      parts.push(b.subarray(i));
+    if (marker === 0xd9) { // end of image: anything after it is dropped
+      if (!scanned) throw bad();
+      parts.push(b.subarray(i, i + 2));
       return Buffer.concat(parts);
     }
+    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) throw bad();
+    if (marker === 0x01) { parts.push(b.subarray(i, i + 2)); i += 2; continue; }
+    if (i + 4 > b.length) throw bad();
+    const end = i + 2 + b.readUInt16BE(i + 2);
+    if (end > b.length || end < i + 4) throw bad();
     const app2Icc = marker === 0xe2 && b.subarray(i + 4, i + 4 + ICC.length).equals(ICC);
     const drop = (marker >= 0xe1 && marker <= 0xef && !app2Icc) || marker === 0xfe;
     if (!drop) parts.push(b.subarray(i, end));
+    if (marker === 0xda) scanned = true;
     i = end;
   }
   throw bad();

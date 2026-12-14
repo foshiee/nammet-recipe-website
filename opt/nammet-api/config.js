@@ -5,6 +5,7 @@ const env = process.env;
 
 const bool = (v, fallback) => (v === undefined || v === '' ? fallback : /^(1|true|yes|on)$/i.test(v));
 const num = (v, fallback) => (Number(v) > 0 ? Number(v) : fallback);
+const count = (v, fallback) => (v !== undefined && v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fallback);
 
 export const config = {
   host: env.HOST || '127.0.0.1',
@@ -42,6 +43,11 @@ export const config = {
   // plain text shown on the sign-in screen (for example the demo login), so it's public.
   demo: bool(env.DEMO_MODE, false),
   demoHint: (env.DEMO_HINT || '').slice(0, 200),
+  // In demo mode, imports that need Claude (PDFs, photos, plain text, pages without recipe
+  // markup) are capped per visitor address and for the whole site, per 24 hours, so visitors
+  // can't run up the API bill. 0 turns them off.
+  demoAiImports: count(env.DEMO_AI_IMPORTS, 10),
+  demoAiImportsTotal: count(env.DEMO_AI_IMPORTS_TOTAL, 100),
 
   // Local testing only: serve the static site from this folder as well, so no nginx is needed.
   devStaticRoot: env.DEV_STATIC_ROOT || ''

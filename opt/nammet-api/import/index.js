@@ -56,21 +56,25 @@ function finish(recipe, method, warnings = []) {
   };
 }
 
-async function viaClaude(input, warnings = []) {
+// beforeClaude: called just before anything is sent to Claude, and may refuse by throwing
+// (demo mode's allowance, see demo.js)
+async function viaClaude(input, { beforeClaude } = {}) {
+  if (beforeClaude) beforeClaude();
   try {
-    return finish(await extractWithClaude(input), 'claude', warnings);
+    return finish(await extractWithClaude(input), 'claude');
   } catch (e) {
     if (e instanceof LlmError) throw new ImportError(e.message, e.status);
     throw e;
   }
 }
 
-async function fromSniffed(s, buffer, { url } = {}) {
+async function fromSniffed(s, buffer, { url, beforeClaude } = {}) {
+  const claude = { beforeClaude };
   switch (s.kind) {
     case 'pdf':
-      return viaClaude({ kind: 'pdf', buffer });
+      return viaClaude({ kind: 'pdf', buffer }, claude);
     case 'image':
-      return viaClaude({ kind: 'image', buffer, mediaType: s.mediaType });
+      return viaClaude({ kind: 'image', buffer, mediaType: s.mediaType }, claude);
     case 'heic':
       throw new ImportError('HEIC photos (the iPhone default) aren\'t supported. Export the photo as JPEG, or take a screenshot of it, and try again.', 415);
     case 'zip':
@@ -93,27 +97,28 @@ async function fromSniffed(s, buffer, { url } = {}) {
       const ld = extractJsonLdRecipe(s.text);
       const photoUrl = (ld && imageFrom(ld.image)) || pageImage(s.text);
       if (ld) return { ...finish(mapJsonLdRecipe(ld, url), 'jsonld'), photoUrl };
-      const result = await viaClaude({ kind: 'html', text: htmlToText(s.text), url });
+      const result = await viaClaude({ kind: 'html', text: htmlToText(s.text), url }, claude);
       if (url && !result.recipe.source) result.recipe.source = url;
       return { ...result, photoUrl };
     }
     default:
-      return viaClaude({ kind: 'text', text: s.text });
+      return viaClaude({ kind: 'text', text: s.text }, claude);
   }
 }
 
 // Photos are only fetched for web pages: a saved file's image addresses may not resolve
 const withoutPhoto = ({ photoUrl, ...result }) => result;
 
-export async function importFile(buffer) {
+export async function importFile(buffer, { beforeClaude } = {}) {
   if (!buffer || !buffer.length) throw new ImportError('The file is empty.');
-  return withoutPhoto(await fromSniffed(sniff(buffer), buffer));
+  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, { beforeClaude }));
 }
 
-export async function importText(text) {
+export async function importText(text, { beforeClaude } = {}) {
   text = String(text || '').trim();
   if (!text) throw new ImportError('Paste some recipe text first.');
-  return withoutPhoto(await fromSniffed(sniff(Buffer.from(text, 'utf8')), Buffer.from(text, 'utf8')));
+  const buffer = Buffer.from(text, 'utf8');
+  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, { beforeClaude }));
 }
 
 const MAX_PAGE_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -139,7 +144,7 @@ async function fetchPhoto(src, pageUrl) {
   return mediaType ? { mediaType, data: res.buffer.toString('base64') } : null;
 }
 
-export async function importUrl(url, maxBytes) {
+export async function importUrl(url, maxBytes, { beforeClaude } = {}) {
   let page;
   try {
     page = await fetchUrl(url, { maxBytes });
@@ -148,7 +153,7 @@ export async function importUrl(url, maxBytes) {
     throw e;
   }
   if (!page.buffer.length) throw new ImportError('The page was empty.');
-  const { photoUrl, ...result } = await fromSniffed(sniff(page.buffer), page.buffer, { url: page.finalUrl });
+  const { photoUrl, ...result } = await fromSniffed(sniff(page.buffer), page.buffer, { url: page.finalUrl, beforeClaude });
   if (photoUrl) {
     const photo = await fetchPhoto(photoUrl, page.finalUrl).catch(() => null);
     if (photo) result.photo = photo;
