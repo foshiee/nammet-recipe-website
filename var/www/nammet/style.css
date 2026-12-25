@@ -235,13 +235,29 @@ h1 {
 }
 
 .search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 8px;
   border-bottom: 2px solid var(--ink);
+  cursor: text;
 }
 
+.search svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.25;
+  stroke-linecap: square;
+}
+
+.search:focus-within svg { stroke: var(--accent); }
+
 #search {
-  display: block;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   padding: 12px 0;
   border: 0;
   border-radius: 0;

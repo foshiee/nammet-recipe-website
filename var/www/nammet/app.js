@@ -394,9 +394,10 @@ ${vars(a.colors.dark, '  ')}
           <div id="account-head"></div>
         </div>
         ${n ?`<p class="count">${n} ${n === 1 ? 'recipe' : 'recipes'}</p>
-        <div class="search">
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg>
           <input id="search" type="search" placeholder="Search recipes or ingredients" aria-label="Search recipes" autocomplete="off" value="${esc(state.query)}">
-        </div>` : ''}
+        </label>` : ''}
         <div id="tags" class="tags"></div>
         <ul id="list" class="list"></ul>
         <p id="empty" class="empty" hidden></p>
