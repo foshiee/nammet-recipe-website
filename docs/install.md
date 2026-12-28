@@ -13,8 +13,9 @@ How each kind of input is converted, and what isn't supported, is covered in [Us
 
 - A container or VM running a Linux distro of your choice. The guide is written for Rocky Linux 10. 1 vCPU, 2 GB of RAM and a 20 GB disk are plenty. Depending on the distro you choose, some parts of the setup may differ from this guide. For example, your distro may not use SELinux, or nginx might use the `sites-available` and `sites-enabled` folder structure instead of `conf.d/*`.
 - A reverse proxy/router that ends HTTPS for the site's host name and forwards to port 80 on the VM. The example uses Traefik. Setting up Traefik isn't covered here; the [security checklist](#security-checklist-traefik-in-front) lists what nginx needs to know about it.
+- For the optional [video tools](#video-tools-optional): 2 vCPUs, 4 GB of RAM and about 1 GB more disk.
 - Outbound internet access from the VM: ports 80 and 443 for package installs, `github.com`, `api.anthropic.com`, `registry.npmjs.org` and any recipe site you import from. The service connects directly; it doesn't support an outbound HTTP proxy.
-- An Anthropic API key for PDF, photo and text imports, from [console.anthropic.com](https://console.anthropic.com). Without one, `.json` files and most recipe websites still import.
+- An Anthropic API key for PDF, photo, text and video imports, from [console.anthropic.com](https://console.anthropic.com). Without one, `.json` files and most recipe websites still import.
 
 ## Preparing the VM
 
@@ -81,6 +82,8 @@ Run it as your normal user; it asks for your sudo password. It asks for the reve
 | `--no-cloudflare` | Stops trusting Cloudflare's ranges. |
 | `--admin NAME` | Creates the first admin. You're still asked for the password. |
 | `--no-admin` | Skips the first admin. |
+| `--video-tools` | Installs the [video tools](#video-tools-optional). Kept and updated on later runs. |
+| `--no-video-tools` | Skips them, or removes them if they're installed. |
 | `--yes` | Asks nothing and uses the options given. Without `--admin`, it prints the command for creating the admin. |
 
 What it does, and doesn't do:
@@ -89,6 +92,7 @@ What it does, and doesn't do:
 - It writes `/etc/nammet/api.env` only if it doesn't exist yet. After that, edit it by hand.
 - It writes `/etc/nginx/conf.d/nammet.conf` from the repo's copy each time, keeping the proxy addresses and Cloudflare setting already in it. If the file had other changes, it shows them and keeps the old file as `nammet.conf.bak`. If `nginx -t` fails, it puts the old file back.
 - It only adds firewall rules if firewalld or ufw is already running. Without `--proxy`, it opens port 80 to everyone and says so.
+- It asks whether to install the video tools, which are off by default.
 - It never touches the recipes, photos, users or the admin page's settings.
 
 ## Installing the site and import service by hand
@@ -166,7 +170,7 @@ sudo install -m 0640 -o root -g nammet etc/nammet/api.env.example /etc/nammet/ap
 sudo nano /etc/nammet/api.env     # paste your key after ANTHROPIC_API_KEY=
 ```
 
-No quotes or spaces around the key. You can also leave it empty and add the key on the admin page once the site is running, which needs no restart. A key saved on the admin page takes priority over this file. Without any key, everything except PDF, photo and text imports still works.
+No quotes or spaces around the key. You can also leave it empty and add the key on the admin page once the site is running, which needs no restart. A key saved on the admin page takes priority over this file. Without any key, everything except PDF, photo, text and video imports still works.
 
 ### 9. Create your login
 
@@ -230,6 +234,28 @@ The address to use, and how to find it, is in the security checklist below.
 
 If any of this doesn't work, see [Troubleshooting](#troubleshooting).
 
+## Video tools (optional)
+
+Links to YouTube, TikTok and Instagram videos import from their captions without any of this. The video tools let the service also read videos whose recipe is only spoken or shown on screen, and videos saved on your phone or computer.
+
+```sh
+./install.sh --video-tools
+```
+
+If you installed by hand, run `sudo /opt/nammet-api/tools/install-video-tools.sh` instead. Either way, it:
+
+- installs **ffmpeg**, which takes the sound and still frames out of a video. On the RHEL family it comes from [RPM Fusion](https://rpmfusion.org), because the distro's own `ffmpeg-free` can't read the pictures in most phone and social media videos. That adds the RPM Fusion (free), EPEL and CRB repositories to the machine.
+- builds **whisper.cpp**, which turns speech into text on this machine, from a fixed version of its source. This installs a compiler and takes a few minutes. Its speech model (190 MB, many languages) is checked against a known checksum.
+- installs **yt-dlp**, which downloads videos, from its official releases, and adds a systemd timer (`nammet-yt-dlp.timer`) that updates it weekly. Video platforms change often, and an old yt-dlp stops working. Each release is checked against its published checksum and test-run before it replaces the old one.
+
+Everything except the packages goes in `/opt/nammet-tools`. The service finds it without a restart. `./install.sh --no-video-tools` removes it again, along with the timer.
+
+**Speed.** Transcribing uses all the VM's cores at low priority, so the site stays usable. In a test limited to 2 cores, a 1-minute video took 30 seconds to transcribe. A 20-minute video would take around 10 minutes at that rate, and longer on a slower processor.
+
+**Settings.** `VIDEO_MAX_MINUTES`, `VIDEO_TRANSCRIBE_MINUTES`, `MAX_VIDEO_UPLOAD_MB` and `VIDEO_TOOLS` in `/etc/nammet/api.env`; `api.env.example` describes each. Restart the service after a change.
+
+**Large uploads through a proxy.** Traefik 3 stops reading a request after 60 seconds by default, which can cut off a big video on a slow connection. Raise `respondingTimeouts.readTimeout` on its HTTPS entry point if that happens. Cloudflare's free plan refuses uploads over 100 MB.
+
 ## Security checklist (Traefik in front)
 
 Traefik ends HTTPS, so passwords and session cookies are encrypted between the browser and your network. Check the following:
@@ -273,7 +299,8 @@ What the service does to protect itself:
 - Sessions use random tokens in `HttpOnly; Secure; SameSite=Strict` cookies, and every POST must carry a custom header, which blocks cross-site requests.
 - Web-address imports refuse private, loopback and cloud-metadata addresses, including through redirects.
 - nginx sends a Content-Security-Policy that only lets the page run the site's own scripts, and forbids other sites from framing it, along with `X-Content-Type-Options: nosniff` and a `Referrer-Policy`.
-- Uploads are limited to 20 MB, and file types are identified from their contents, not their names.
+- Uploads are limited to 20 MB (200 MB for videos, with the video tools), and file types are identified from their contents, not their names. nginx checks that you're signed in as someone who can import before it accepts a video upload.
+- The video tools run with a time limit, in a temporary folder that's deleted afterwards, and without the service's environment, so they never see the API key. ffmpeg may only open local files, and yt-dlp is only given addresses the service has rebuilt from a recognised YouTube, TikTok or Instagram link.
 - Photos are scaled down and re-saved as JPEG in the browser before they're uploaded, which drops the camera's metadata, such as where the photo was taken. The server then accepts only JPEG files under 5 MB, removes any metadata again (including between the scans of a progressive JPEG and anything after the image ends), and writes them only to the photos folder under a name made from the recipe and the file's contents. It only deletes photos it named itself. A web page's photo is downloaded with the same protections as the page.
 - A recipe's `image` can only name a file in the site's own photos folder, so pages never load anything from other sites.
 - Recipe files are written atomically and never overwrite an existing recipe unless you confirm.
@@ -302,7 +329,7 @@ What the service does to protect itself:
 
 ## Cost of Claude imports
 
-Imports use `claude-sonnet-5-5` at medium effort by default. At time of writing, that model costs $2 per million input tokens and $10 per million output tokens. Most of the cost is the output, meaning the recipe itself plus the model's reasoning. Expect roughly 2 to 5 US cents per recipe, and more for a long multi-page PDF. These are estimates, so check real figures in the Anthropic console after your first few imports.
+Imports use `claude-sonnet-5-5` at medium effort by default. At time of writing, that model costs $2 per million input tokens and $10 per million output tokens. Most of the cost is the output, meaning the recipe itself plus the model's reasoning. Expect roughly 2 to 5 US cents per recipe, and more for a long multi-page PDF. A video read from its caption costs about the same as a web page; one that has to be downloaded uses a second request with up to 80 still frames, which add up to about 13 US cents. Translating a recipe page into another language costs about the same as a page without markup. These are estimates, so check real figures in the Anthropic console after your first few imports.
 
 To change the model or effort, use the admin page (takes effect on the next import), or set `MODEL` / `EFFORT` in `/etc/nammet/api.env` and restart the service (`sudo systemctl restart nammet-api`). The admin page wins when both are set. `claude-haiku-5-5` costs about a twentieth as much ($0.10 and $0.50 per million tokens, a fraction of a cent per recipe) and handles clear pages and typed text well; check a few drafts closely before relying on it for photos and scans. If blurry photos or messy scanned PDFs come out wrong, `claude-opus-5-5` is more accurate at about twice the price of Sonnet.
 
@@ -323,7 +350,9 @@ Three logs explain most problems: the service's (`journalctl -u nammet-api -e`),
   - A JSON error: the file isn't valid JSON. `python3 -m json.tool file.json` shows where.
 
   Only files ending in `.json` count as recipes.
-- **PDF, photo and text imports fail, but web pages import.** If the message says no Anthropic API key is set, add one on the admin page, or in `api.env` and restart the service. *The server's Anthropic API key was rejected* means the key is wrong or has been revoked; the admin page's **Test key** button checks a saved key.
+- **PDF, photo, text and video imports fail, but web pages import.** If the message says no Anthropic API key is set, add one on the admin page, or in `api.env` and restart the service. *The server's Anthropic API key was rejected* means the key is wrong or has been revoked; the admin page's **Test key** button checks a saved key.
+- **Video links fail.** The message says whether the platform refused or the video has no recipe in it. *wouldn't let this site download the video* has the details from yt-dlp in the service's log. Update it with `sudo systemctl start nammet-yt-dlp`, which fixes most sudden failures; `systemctl list-timers nammet-yt-dlp.timer` shows when it last ran. If a platform refuses your server altogether, save the video and upload it instead.
+- **The import page doesn't offer saved videos.** The service only offers them once ffmpeg, whisper.cpp and the speech model are all in place, and never in demo mode. Run `./install.sh --video-tools` again and check its output.
 - **Uploads over SFTP fail.**
   - **Write access:** the account needs the ACLs from step 7's SFTP section. `getfacl /var/www/nammet/recipes` should list it.
   - **Chroot:** if the account is chrooted or limited to `internal-sftp` in `sshd_config`, the chroot directory must be root-owned and not writable, so uploads must go into a writable subfolder.

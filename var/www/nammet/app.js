@@ -185,7 +185,10 @@
     userKnown: false,
     demo: false, // DEMO_MODE on the server: user, password, key, model and delete changes are off
     demoHint: '',
-    imp: { busy: false, error: '', draft: null },
+    imp: { busy: false, stage: '', error: '', draft: null },
+    languages: [], // [{ code, name }] that imports can be translated into
+    language: getPref('language', ''), // the one chosen, or '' to keep the recipe's own
+    videoUploadMb: 0, // the largest video this site can read, or 0 without the video tools
     edit: null, // the draft on #/edit/<slug>, kept apart so an import in progress survives
     editor: getPref('editor', 'form') === 'json' ? 'json' : 'form',
     theme: ['light', 'dark'].includes(getPref('theme', '')) ? getPref('theme', '') : 'system',
@@ -1135,6 +1138,10 @@ ${vars(a.colors.dark, '  ')}
     try { data = await res.json(); } catch (e) { /* not JSON */ }
     if (!res.ok) {
       const msg = (data && data.error) ||
+        (res.status === 401 ? 'Your session ended. Sign in again.' : '') ||
+        (res.status === 403 ? "You can't do that with this account, or this site doesn't allow it." : '') ||
+        (res.status === 413 ? 'That file is too large for this server.' : '') ||
+        (res.status === 429 ? 'Too many requests. Wait a minute and try again.' : '') ||
         (res.status === 404 || res.status >= 502 ? "The import service isn't available on this server." : `Request failed (HTTP ${res.status}).`);
       throw Object.assign(new Error(msg), { status: res.status, data });
     }
@@ -1147,6 +1154,8 @@ ${vars(a.colors.dark, '  ')}
       state.user = me.user;
       state.demo = !!me.demo;
       state.demoHint = me.demoHint || '';
+      state.videoUploadMb = me.videoUploadMb || 0;
+      state.languages = me.languages || [];
       if (!state.demo) setLocalLook(null); // left over from when this site was a demo
     } catch (e) {
       state.user = null;
@@ -1311,23 +1320,41 @@ ${vars(a.colors.dark, '  ')}
     }
   }
 
+  // The language to ask for, ignoring a remembered one this site no longer offers
+  const importLanguage = () => (state.languages.some((l) => l.code === state.language) ? state.language : '');
+
+  function languageHtml() {
+    if (!state.languages.length) return '';
+    const chosen = importLanguage();
+    return `
+      <div class="imp-language">
+        <label for="imp-language">Import recipes in</label>
+        <select id="imp-language" data-action="imp-language" aria-describedby="imp-language-hint">
+          <option value="">Their own language</option>
+          ${state.languages.map((l) => `<option value="${esc(l.code)}"${l.code === chosen ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
+        </select>
+        <p class="hint" id="imp-language-hint">Recipes in another language are translated by Claude.</p>
+      </div>`;
+  }
+
   function sourcesHtml() {
     return `
-      <p class="lede">Bring in a recipe from a file, a web page or pasted text, or write it yourself. You'll check it before anything is saved.</p>
+      <p class="lede">Bring in a recipe from a file, a web page, a video or pasted text, or write it yourself. You'll check it before anything is saved.</p>
       <div id="imp-status" class="imp-status" aria-live="polite">${importStatusHtml()}</div>
+      ${languageHtml()}
       <div class="sources">
         <form class="source" data-action="import-file" data-drop>
           <h2>From a file</h2>
-          <p class="hint">A recipe .json file, a PDF, a photo or screenshot, a saved web page, or a text file. You can also drop a file or a link here.</p>
+          <p class="hint">A recipe .json file, a PDF, a photo or screenshot, a saved web page${state.videoUploadMb ? ', a saved video' : ''}, or a text file. You can also drop a file or a link here.</p>
           <input type="file" name="file" aria-label="Recipe file"
-            accept=".json,.pdf,.html,.htm,.txt,.md,application/json,application/pdf,text/html,text/plain,image/jpeg,image/png,image/webp,image/gif">
+            accept=".json,.pdf,.html,.htm,.txt,.md,application/json,application/pdf,text/html,text/plain,image/jpeg,image/png,image/webp,image/gif${state.videoUploadMb ? ',video/*' : ''}">
           <button class="button" type="submit">Import file</button>
         </form>
         <form class="source" data-action="import-url">
-          <h2>From a web page</h2>
-          <p class="hint">Most recipe sites publish their recipes in a standard format, which imports exactly.</p>
-          <input type="url" name="url" placeholder="https://" aria-label="Web page address" required>
-          <button class="button" type="submit">Import page</button>
+          <h2>From a link</h2>
+          <p class="hint">A recipe web page, or a YouTube, TikTok or Instagram video. Most recipe sites import exactly.</p>
+          <input type="url" name="url" placeholder="https://" aria-label="Web page or video address" required>
+          <button class="button" type="submit">Import link</button>
         </form>
         <form class="source" data-action="import-text">
           <h2>Paste text</h2>
@@ -1343,8 +1370,18 @@ ${vars(a.colors.dark, '  ')}
       </div>`;
   }
 
+  // What a video import is doing, as reported by the service
+  const VIDEO_STAGES = {
+    uploading: 'Uploading the video…',
+    reading: 'Opening the video…',
+    waiting: 'Waiting for another video import to finish…',
+    downloading: 'Downloading the video to find the rest of the recipe…',
+    listening: 'Listening to the video… This takes about as long as the video, or longer on a small server.',
+    converting: 'Writing up the recipe…'
+  };
+
   function importStatusHtml() {
-    if (state.imp.busy) return '<p class="working">Reading the recipe… PDFs and photos can take up to a minute.</p>';
+    if (state.imp.busy) return `<p class="working">${VIDEO_STAGES[state.imp.stage] || 'Reading the recipe… PDFs and photos can take up to a minute.'}</p>`;
     if (state.imp.error) return `<p class="form-error">${esc(state.imp.error)}</p>`;
     return '';
   }
@@ -1353,15 +1390,45 @@ ${vars(a.colors.dark, '  ')}
     state.imp.busy = busy;
     const status = document.getElementById('imp-status');
     if (status) status.innerHTML = importStatusHtml();
-    app.querySelectorAll('.sources button, .sources input, .sources textarea').forEach((el) => { el.disabled = busy; });
+    app.querySelectorAll('.sources button, .sources input, .sources textarea, #imp-language').forEach((el) => { el.disabled = busy; });
   }
 
-  async function runImport(body) {
+  function setImportStage(stage) {
+    if (state.imp.stage === stage) return;
+    state.imp.stage = stage;
+    const status = document.getElementById('imp-status');
+    if (status) status.innerHTML = importStatusHtml();
+  }
+
+  // Videos are read in the background, which can take minutes: ask until it's done.
+  // A few failed requests in a row are allowed, since a phone's connection comes and goes.
+  async function waitForVideo(id) {
+    for (let failures = 0; ;) {
+      let job;
+      try {
+        job = await api('import/job?id=' + encodeURIComponent(id));
+        failures = 0;
+      } catch (e) {
+        if ((e.status && e.status < 500) || ++failures > 5) throw e;
+      }
+      if (job && job.state === 'done') return job.result;
+      if (job && job.state === 'failed') throw new Error(job.error);
+      if (job) setImportStage(job.stage);
+      await new Promise((resolve) => { setTimeout(resolve, 1500 * (failures + 1)); });
+    }
+  }
+
+  async function runImport(body, { video = false } = {}) {
     if (state.imp.busy) return;
     state.imp.error = '';
+    state.imp.stage = video ? 'uploading' : '';
     setImportBusy(true);
+    const language = importLanguage();
+    if (language && body instanceof FormData) body.append('language', language);
+    else if (language) body = { ...body, language };
     try {
-      const data = await api('import', body instanceof FormData ? { method: 'POST', form: body } : { method: 'POST', json: body });
+      let data = await api(video ? 'import/video' : 'import', body instanceof FormData ? { method: 'POST', form: body } : { method: 'POST', json: body });
+      if (data.job) data = await waitForVideo(data.job);
       state.imp.draft = newDraft('import', data.slug || '', data.recipe || {}, {
         method: data.method,
         errors: data.errors || [],
@@ -1374,6 +1441,7 @@ ${vars(a.colors.dark, '  ')}
       state.imp.error = e.message;
     }
     state.imp.busy = false;
+    state.imp.stage = '';
     if (location.hash === '#/import') showImport();
   }
 
@@ -1389,7 +1457,7 @@ ${vars(a.colors.dark, '  ')}
   function clearImport() {
     const d = state.imp.draft;
     if (d && d.photo) URL.revokeObjectURL(d.photo.url);
-    state.imp = { busy: false, error: '', draft: null };
+    state.imp = { busy: false, stage: '', error: '', draft: null };
   }
 
   // "Start over" on the import screen
@@ -1462,14 +1530,20 @@ ${vars(a.colors.dark, '  ')}
       setImportBusy(false);
       return;
     }
-    if (file.size > MAX_UPLOAD) {
-      state.imp.error = 'Files must be under 20 MB.';
+    const video = /^video\//.test(file.type) || /\.(mp4|m4v|mov|webm|mkv)$/i.test(file.name);
+    if (video && !state.videoUploadMb) {
+      state.imp.error = "This site can't read video files. Paste the video's caption instead, or import a screenshot of the recipe.";
+      setImportBusy(false);
+      return;
+    }
+    if (file.size > (video ? state.videoUploadMb * 1024 * 1024 : MAX_UPLOAD)) {
+      state.imp.error = video ? `Videos must be under ${state.videoUploadMb} MB.` : 'Files must be under 20 MB.';
       setImportBusy(false);
       return;
     }
     const form = new FormData();
     form.append('file', file, file.name);
-    runImport(form);
+    runImport(form, { video });
   }
 
   /* ---------- review & edit ---------- */
@@ -2089,6 +2163,8 @@ ${vars(a.colors.dark, '  ')}
     try {
       const data = await api('login', { method: 'POST', json: { username: form.elements.username.value, password: form.elements.password.value } });
       state.user = data.user;
+      state.videoUploadMb = data.videoUploadMb || 0;
+      state.languages = data.languages || [];
       state.imp.error = '';
       route();
     } catch (e) {
@@ -2881,6 +2957,9 @@ ${vars(a.colors.dark, '  ')}
       else state.checked.delete(el.dataset.key);
     } else if (el.dataset.action === 'wake') {
       setWake(el.checked);
+    } else if (el.dataset.action === 'imp-language') {
+      state.language = el.value;
+      setPref('language', el.value);
     } else if (el.dataset.action === 'user-role') {
       changeRole(el);
     } else if (el.dataset.action === 'photo-file' || el.dataset.action === 'imp-photo-file') {

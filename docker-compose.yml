@@ -3,7 +3,7 @@
 # See docs/docker.md.
 services:
   nammet:
-    image: ghcr.io/foshiee/nammet-recipe-website:latest
+    image: ghcr.io/foshiee/nammet-recipe-website:latest   # or latest-video, see docs/docker.md
     # build: .
     container_name: nammet
     ports:

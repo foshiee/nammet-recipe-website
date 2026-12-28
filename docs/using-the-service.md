@@ -8,7 +8,7 @@ The static site works without any of this. If the service is down, browsing and 
 
 Visitors see no sign of the import feature apart from a small **Sign in** link at the bottom of the home page, which opens `#/import` (you can bookmark it too). Once you're signed in, buttons appear at the top right of the home page and stay for the session (7 days by default):
 
-- **Add recipe** (importers and admins): import a recipe from a file, a web address or pasted text, or write one in a form, check the preview, edit it if needed, add a photo of the finished dish, and save it straight into the recipes folder. It appears on the site immediately. A web page's own recipe photo is offered automatically.
+- **Add recipe** (importers and admins): import a recipe from a file, a web address, a video link or pasted text, or write one in a form, check the preview, edit it if needed, add a photo of the finished dish, and save it straight into the recipes folder. It appears on the site immediately. A web page's own recipe photo is offered automatically.
 - **Edit recipe** (importers and admins), under the title of any recipe: change it in a form, or as the raw JSON file for those who prefer it (the browser remembers which). If someone else saves the recipe while you're editing, saving stops and asks whether to load their version or save yours over it. The file name, which is the recipe's address, can't be changed here. Admins also get **Delete recipe** on the same page, which removes the recipe and its photo after a confirmation, and can't be undone.
 - **Add photo / Change photo / Remove photo** (importers and admins), under the title of any recipe.
 - **Admin** (admins only), also at `#/admin`: change the site name and icon, pick a colour theme (each has light and dark colours, and two are designed for colour blindness: protanopia and deuteranopia, or tritanopia) and fine-tune its colours, choose the fonts and corner rounding, and show photos on the home page; add, test or remove the Anthropic API key and pick the model and effort; and add users, change their roles, reset passwords and remove them.
@@ -35,9 +35,38 @@ There's no "forgot password" link: that would need some other way to prove who y
 | Web address or saved `.html` page with schema.org recipe data (most recipe sites) | Read from the page's recipe data | No |
 | Web page without recipe data, plain text, pasted text | Page text sent to Claude | Yes |
 | PDF, photo or screenshot (JPEG, PNG, WebP, GIF) | File sent to Claude | Yes |
+| YouTube, TikTok or Instagram link | The video's caption and any subtitles sent to Claude, then the video itself if needed (see [Videos](#videos)) | Yes |
+| Saved video (MP4, MOV, WebM), with the video tools | Transcript and still frames sent to Claude | Yes |
 
 Every import is checked against [recipe-format.md](recipe-format.md) and shown for review before saving. Claude's results are labelled so you know to check them against the original.
 
 Not supported: HEIC photos (export as JPEG or take a screenshot), Word and other Office files (save as PDF), and pages behind a login or paywall.
+
+### Recipes in another language
+
+Imports keep the recipe's own language unless you choose one under **Import recipes in**, at the top of the import page. Your browser remembers the choice. Claude then translates the title, ingredients, steps and notes, and leaves the amounts as they were.
+
+- Recipe sites normally import without Claude. If the page says it's in a different language from the one you chose, it's sent to Claude to be translated, which needs an API key and costs about the same as a pasted recipe. Pages already in your language still import for free.
+- If a page doesn't say what language it's in, it isn't translated and the review screen says so. Copy the recipe into **Paste text** instead.
+- Recipe `.json` files in this site's format are never translated.
+
+### Videos
+
+Paste the link under **From a link**, the same as a web page. Share links work too. The video's cover picture is offered as the photo, and its address becomes the recipe's source.
+
+1. **The caption comes first.** The service reads the caption, and TikTok's subtitles, from the video's public page. If they hold the whole recipe, the draft is ready in about 10 seconds.
+2. **Then the video, if the site has the video tools.** When the caption is missing something, the service downloads the video, transcribes what's said on your own server, and sends Claude the transcript with up to 80 still frames, three for each second of a short video. This takes from under a minute to several, and the page shows how far it's got. One video is read at a time, up to 20 minutes long, and the download is deleted straight afterwards.
+
+Without the video tools, you get whatever the caption had. An admin can add them: see [install.md](install.md#video-tools-optional) or [docker.md](docker.md#video-tools).
+
+Claude is told not to guess, so an ingredient whose amount it can't find is left without one and listed under *Worth checking*. Text that's only on screen for a moment can still be missed, especially in fast-cut videos over half a minute long, so check those against the video.
+
+**If a link is refused.** To a platform, the service is a visitor without an account, and it may be turned away even though the video is public. Cloud servers are refused more often than home connections, and a page change on their side can break importing for a while. Instead, you can:
+
+- save the video to your device and import it under **From a file** (needs the video tools; 200 MB at most)
+- copy the caption into **Paste text**
+- import a screenshot of the recipe.
+
+Private videos can't be imported by link. Downloading videos may be against a platform's terms, so check them, and keep other people's recipes for your own use.
 
 Claude imports cost a few cents each; see [Cost of Claude imports](install.md#cost-of-claude-imports).

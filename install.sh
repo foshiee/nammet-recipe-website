@@ -3,7 +3,8 @@
 # Run it again after `git pull --ff-only` to update. It never touches your recipes,
 # photos, users, settings or an existing /etc/nammet/api.env.
 #
-#   ./install.sh [--proxy ADDR[,ADDR]] [--cloudflare | --no-cloudflare] [--admin NAME | --no-admin] [--yes]
+#   ./install.sh [--proxy ADDR[,ADDR]] [--cloudflare | --no-cloudflare] [--admin NAME | --no-admin]
+#                [--video-tools | --no-video-tools] [--yes]
 #
 # Supports the RHEL family (Rocky, Alma, RHEL, CentOS Stream, Fedora) and Debian/Ubuntu.
 set -euo pipefail
@@ -22,6 +23,10 @@ Run it from the cloned repo as your normal user; it asks for sudo.
   --no-cloudflare      Stop trusting Cloudflare's address ranges.
   --admin NAME         Create this first admin (you're asked for the password).
   --no-admin           Don't create a first admin.
+  --video-tools        Also install ffmpeg, whisper.cpp and yt-dlp, so videos whose caption
+                       doesn't have the whole recipe can be downloaded and transcribed on
+                       this machine. Needs about 1 GB of disk. Kept on updates.
+  --no-video-tools     Don't install them, or remove them if they're installed.
   --yes                Don't ask questions; use the defaults and the options given.
   --help               Show this help.
 EOF
@@ -36,6 +41,7 @@ PROXY_SET=0
 CLOUDFLARE=
 ADMIN=
 NO_ADMIN=0
+VIDEO=
 YES=0
 ARGS=("$@")
 while [ $# -gt 0 ]; do
@@ -47,6 +53,8 @@ while [ $# -gt 0 ]; do
     --admin) [ $# -ge 2 ] || die "--admin needs a user name"; ADMIN=$2; shift 2 ;;
     --admin=*) ADMIN=${1#*=}; shift ;;
     --no-admin) NO_ADMIN=1; shift ;;
+    --video-tools) VIDEO=1; shift ;;
+    --no-video-tools) VIDEO=0; shift ;;
     --yes|-y) YES=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) usage >&2; die "unknown option: $1" ;;
@@ -199,7 +207,7 @@ if [ -f /etc/nammet/api.env ]; then
 else
   KEY=
   if [ "$INTERACTIVE" = 1 ]; then
-    echo "An Anthropic API key is needed only for PDF, photo and text imports. You can also add it"
+    echo "An Anthropic API key is needed only for PDF, photo, text and video imports. You can add it"
     echo "later on the admin page. Leave it empty to skip."
     read -r -s -p "Anthropic API key: " KEY || true
     echo
@@ -380,7 +388,30 @@ if [ "$NO_ADMIN" = 0 ] && ! has_users; then
   fi
 fi
 
-### 13. Check and summary
+### 13. Video tools (optional)
+
+VIDEO_SCRIPT=/opt/nammet-api/tools/install-video-tools.sh
+if [ -d /opt/nammet-tools ]; then
+  if [ "$VIDEO" = 0 ]; then
+    step "Video tools"
+    bash "$VIDEO_SCRIPT" --remove
+  else
+    VIDEO=1
+  fi
+elif [ -z "$VIDEO" ] && [ "$INTERACTIVE" = 1 ]; then
+  step "Video tools"
+  echo "Links to YouTube, TikTok and Instagram videos import from their captions. With ffmpeg,"
+  echo "whisper.cpp and yt-dlp (about 1 GB), this machine can also read videos whose recipe is only"
+  echo "spoken or shown. On the RHEL family, ffmpeg comes from the RPM Fusion repository."
+  case "$(ask "Install the video tools? [y/N]" n)" in [Yy]*) VIDEO=1 ;; esac
+fi
+if [ "$VIDEO" = 1 ]; then
+  step "Video tools"
+  # The site works without them, so a failure here doesn't stop the install
+  bash "$VIDEO_SCRIPT" || note "The video tools weren't fully installed (see above). Try again with: ./install.sh --video-tools"
+fi
+
+### 14. Check and summary
 
 step "Checking"
 ok=0

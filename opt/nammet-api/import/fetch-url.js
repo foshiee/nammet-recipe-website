@@ -20,7 +20,7 @@ for (const [addr, bits] of [
 // (IPv4-mapped ::ffff:a.b.c.d is handled in isPublicAddress: a ::ffff:0:0/96 rule
 // here would make BlockList treat every IPv4 address as blocked.)
 for (const [addr, bits] of [
-  ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['100::', 64], ['2001:db8::', 32],
+  ['::', 128], ['::1', 128], ['64:ff9b::', 96], ['64:ff9b:1::', 48], ['100::', 64], ['2001:db8::', 32],
   ['fc00::', 7], ['fe80::', 10], ['ff00::', 8]
 ]) blocked.addSubnet(addr, bits, 'ipv6');
 
@@ -32,6 +32,13 @@ export function isPublicAddress(ip) {
     if (mapped) {
       const v4 = mapped[1] || [parseInt(mapped[2], 16) >> 8, parseInt(mapped[2], 16) & 255, parseInt(mapped[3], 16) >> 8, parseInt(mapped[3], 16) & 255].join('.');
       return isPublicAddress(v4);
+    }
+    // NAT64 (64:ff9b::a.b.c.d): on some networks DNS gives IPv4-only sites these addresses.
+    // They're as public as the IPv4 address inside. Any other spelling stays blocked below.
+    const nat64 = ip.toLowerCase().match(/^64:ff9b::(?:(\d+\.\d+\.\d+\.\d+)|(?:([0-9a-f]{1,4}):)?([0-9a-f]{1,4}))$/);
+    if (nat64) {
+      const [hi, lo] = [parseInt(nat64[2] || '0', 16), parseInt(nat64[3] || '0', 16)];
+      return isPublicAddress(nat64[1] || [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.'));
     }
   }
   return !blocked.check(ip, family === 4 ? 'ipv4' : 'ipv6');

@@ -39,6 +39,12 @@ if [ "$code" = 403 ]; then pass "AI crawler blocked"; else fail "AI crawler bloc
 code=$(status "$TMP/csrf" -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/login")
 if [ "$code" = 403 ]; then pass "POST without X-Requested-With refused"; else fail "POST without X-Requested-With refused (HTTP $code)"; fi
 
+# The service would refuse this too, but as JSON: a plain page means nginx did, before the upload
+# 2 MB, as nginx's default size limit is 1 MB and must not get in the way
+head -c 2097152 /dev/zero > "$TMP/upload"
+code=$(status "$TMP/video" -X POST -H 'X-Requested-With: nammet' -F "file=@$TMP/upload;filename=a.mp4" "$BASE/api/import/video")
+if [ "$code" = 401 ] && ! grep -q '"error"' "$TMP/video"; then pass "video upload refused by nginx when signed out"; else fail "video upload refused by nginx when signed out (HTTP $code)"; fi
+
 if [ -n "${SMOKE_USER:-}" ]; then
   # The cookie is Secure, which curl won't send back over plain http by itself,
   # so it's read from the response headers and sent by hand.

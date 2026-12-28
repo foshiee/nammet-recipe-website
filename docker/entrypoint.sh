@@ -45,6 +45,17 @@ render_nginx() {
 render_nginx
 nginx -t -q
 
+# In the "-video" image, keep yt-dlp current: it stops working when the platforms change.
+# A failed update leaves the copy that's there.
+updater_pid=
+if [ -x /opt/nammet-tools/yt-dlp ] && [ "${YT_DLP_AUTO_UPDATE:-true}" = true ] && [ "${DEMO_MODE:-false}" != true ]; then
+  (while :; do
+    CHECK_USER=node sh /opt/nammet-api/tools/update-yt-dlp.sh /opt/nammet-tools || true
+    sleep 604800
+  done) &
+  updater_pid=$!
+fi
+
 stopping=0
 node_pid=
 nginx_pid=
@@ -63,6 +74,7 @@ nginx_pid=$!
 while kill -0 "$node_pid" 2>/dev/null && kill -0 "$nginx_pid" 2>/dev/null; do
   sleep 1
 done
+if [ -n "$updater_pid" ]; then kill -TERM "$updater_pid" 2>/dev/null || true; fi
 [ "$stopping" = 1 ] || echo "nammet: a process exited unexpectedly, stopping." >&2
 kill -TERM "$node_pid" "$nginx_pid" 2>/dev/null || true
 wait "$node_pid" 2>/dev/null || true
