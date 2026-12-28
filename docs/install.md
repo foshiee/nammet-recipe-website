@@ -15,7 +15,7 @@ How each kind of input is converted, and what isn't supported, is covered in [Us
 - A reverse proxy/router that ends HTTPS for the site's host name and forwards to port 80 on the VM. The example uses Traefik. Setting up Traefik isn't covered here; the [security checklist](#security-checklist-traefik-in-front) lists what nginx needs to know about it.
 - For the optional [video tools](#video-tools-optional): 2 vCPUs, 4 GB of RAM and about 1 GB more disk.
 - Outbound internet access from the VM: ports 80 and 443 for package installs, `github.com`, `api.anthropic.com`, `registry.npmjs.org` and any recipe site you import from. The service connects directly; it doesn't support an outbound HTTP proxy.
-- An Anthropic API key for PDF, photo, text and video imports, from [console.anthropic.com](https://console.anthropic.com). Without one, `.json` files and most recipe websites still import.
+- An Anthropic API key for PDF, photo, text and video imports, and for translating recipes, from [console.anthropic.com](https://console.anthropic.com). Without one, `.json` files and most recipe websites still import.
 
 ## Preparing the VM
 
@@ -170,7 +170,7 @@ sudo install -m 0640 -o root -g nammet etc/nammet/api.env.example /etc/nammet/ap
 sudo nano /etc/nammet/api.env     # paste your key after ANTHROPIC_API_KEY=
 ```
 
-No quotes or spaces around the key. You can also leave it empty and add the key on the admin page once the site is running, which needs no restart. A key saved on the admin page takes priority over this file. Without any key, everything except PDF, photo, text and video imports still works.
+No quotes or spaces around the key. You can also leave it empty and add the key on the admin page once the site is running, which needs no restart. A key saved on the admin page takes priority over this file. Without any key, everything except PDF, photo, text and video imports and translation still works.
 
 ### 9. Create your login
 
@@ -190,7 +190,7 @@ sudo install -m 0644 etc/systemd/system/nammet-api.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now nammet-api
 systemctl status nammet-api --no-pager      # should say "active (running)"
-curl -s http://127.0.0.1:3000/api/me         # {"user":null}
+curl -s http://127.0.0.1:3000/api/me         # {"user":null,"demo":false,"demoHint":""}
 ```
 
 The service listens only on `127.0.0.1`, so no firewall port needs opening for it.
@@ -341,7 +341,7 @@ Three logs explain most problems: the service's (`journalctl -u nammet-api -e`),
   - `status=226/NAMESPACE`: a folder the service is allowed to write to doesn't exist. systemd needs all four (`/var/www/nammet/recipes`, `/var/www/nammet/photos`, `/var/www/nammet/theme` and `/var/lib/nammet`) before it will start the service. Create them as in step 5.
   - `Failed to load environment files`: `/etc/nammet/api.env` is missing. See step 8.
   - `ERR_MODULE_NOT_FOUND` in the log: the dependencies aren't installed. Run `npm ci` in `/opt/nammet-api` as in step 6.
-- ***The import service isn't available on this server.*** nginx can't reach the service. `curl -s http://127.0.0.1:3000/api/me` on the VM should print `{"user":null}`; if it doesn't, the service isn't running. If it does, the problem is between nginx and the service. `Permission denied` in nginx's error log means the SELinux setting from step 11 is off. If the error log shows nothing, nginx is probably missing the `/api/` block, so check that `/etc/nginx/conf.d/nammet.conf` is the copy from step 12.
+- ***The import service isn't available on this server.*** nginx can't reach the service. `curl -s http://127.0.0.1:3000/api/me` on the VM should print something starting with `{"user":null`; if it doesn't, the service isn't running. If it does, the problem is between nginx and the service. `Permission denied` in nginx's error log means the SELinux setting from step 11 is off. If the error log shows nothing, nginx is probably missing the `/api/` block, so check that `/etc/nginx/conf.d/nammet.conf` is the copy from step 12.
 - ***Couldn't load the recipe list.*** nginx isn't returning the JSON listing of the recipes folder. Opening `/recipes/` on the site should show a list like `[{"name":"example-recipe.json","type":"file",...}]`. If it doesn't, check that the `location /recipes/` block is in `nammet.conf`, then run `sudo nginx -t && sudo systemctl reload nginx`. If you see nginx's welcome page instead of the site, another server block is answering; the `nginx.conf` from step 12 has the sample ones commented out.
 - **Signing in seems to work, but you're asked to sign in again straight away.** The browser isn't keeping the session cookie. With `COOKIE_SECURE=true`, the default, it's only kept over HTTPS, so signing in over plain HTTP, for example by opening the VM's address directly, can't work. Use the site's HTTPS address. Don't turn `COOKIE_SECURE` off to get round it.
 - ***Too many failed sign-in attempts* for everyone, or recipes failing with *HTTP 429*.** nginx sees every visitor as coming from Traefik's address, so they all share one rate limit. Fill in the real-IP lines, and trust Cloudflare's ranges if it's in front (see the [security checklist](#security-checklist-traefik-in-front)). The sign-in lockout clears after 15 minutes, or straight away when the service restarts.

@@ -81,13 +81,13 @@ Set these with `-e` or under `environment:` in the compose file.
 
 | Variable | Default | |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | empty | Needed only for PDF, photo, text and video imports. You can add it on the admin page instead, which takes priority. |
+| `ANTHROPIC_API_KEY` | empty | Needed only for PDF, photo, text and video imports, and for translating recipes. You can add it on the admin page instead, which takes priority. |
 | `MODEL`, `EFFORT` | `claude-haiku-5-5`, `medium` | Also settable on the admin page. See [what imports cost](install.md#cost-of-claude-imports). |
 | `AI_FALLBACKS` | `true` | Retries a refused import on another model. Skipped for Haiku models (the default), which don't support it. |
 | `REAL_IP_FROM` | empty | The reverse proxy's addresses or CIDR ranges, comma-separated. See below. |
 | `COOKIE_SECURE` | `true` | Keep it on. Turn it off only for a local trial. |
 | `SESSION_HOURS` | `168` | How long a sign-in lasts. |
-| `MAX_UPLOAD_MB`, `MAX_FETCH_MB` | `20`, `5` | Size limits for uploads and fetched web pages. |
+| `MAX_UPLOAD_MB`, `MAX_FETCH_MB` | `20`, `5` | Size limits for uploads and fetched web pages. You can only lower `MAX_UPLOAD_MB`, because nginx in the image refuses anything over 20 MB. |
 | `VIDEO_MAX_MINUTES`, `VIDEO_TRANSCRIBE_MINUTES` | `20`, `30` | With the `-video` image: the longest video to read, and the longest to spend transcribing one. |
 | `VIDEO_TOOLS` | `true` | `false` stops the `-video` image using its tools. |
 | `MAX_VIDEO_UPLOAD_MB` | `200` | With the `-video` image: the size limit for saved videos. You can only lower it, because nginx in the image refuses anything over 201 MB. |
@@ -114,7 +114,7 @@ Don't publish the container's port anywhere but to the proxy. Docker's published
 
 ## Running a public demo
 
-`DEMO_MODE=true` makes it safe to hand out an admin login. Visitors can try everything: importing a recipe, editing it in the form or as JSON, and restyling the site. Nothing they write reaches anyone else, though. Imports only ever produce a draft in their browser, and the service refuses to save recipes or photos, change the appearance or site icon, manage users or passwords, set the API key, model or effort, or delete recipes. The photo editor still opens, but the photo isn't kept. Colours, fonts and corners can be saved, but only in the visitor's own browser. The site shows the refused controls disabled.
+`DEMO_MODE=true` makes it safe to hand out an admin login. Visitors can try everything: importing a recipe, editing it in the form or as JSON, and restyling the site. Nothing they write reaches anyone else, though. Imports only ever produce a draft in their browser, and the service refuses to save recipes or photos, change the appearance or site icon, manage users or passwords, set the API key, model or effort, or delete recipes. The photo editor still opens, but the photo isn't kept. Colours, fonts, corners and the home-page photos switch can be saved, but only in the visitor's own browser. The site shows the refused controls disabled.
 
 1. Set `DEMO_MODE=true`, and `DEMO_HINT` to the login you're handing out, for example `Demo login: demo / Demo-pass-1234`.
 2. Create the demo user with a permanent password, since it can't be changed from the site: `docker exec -it nammet add-user demo --role admin --permanent`. The password can be piped in on stdin for a script.
