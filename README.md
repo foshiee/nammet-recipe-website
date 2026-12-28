@@ -100,7 +100,8 @@ The repo mirrors the server's filesystem, so `var/www/nammet/` deploys to `/var/
 | `etc/nginx/` | nginx config, including rate limits and an AI-crawler block |
 | `etc/systemd/system/` | systemd unit for the service, sandboxed to the folders it writes |
 | `etc/nammet/api.env.example` | Service settings template |
-| `docs/` | Recipe format spec, server setup guide and an example recipe |
+| `docs/` | The documentation site's pages: setup guides, recipe format spec, runbook, contributing guide and an example recipe |
+| `browser-tests/` | Playwright tests, never deployed |
 
 ## Quick start
 
@@ -161,6 +162,8 @@ Three ways, all expecting an HTTPS reverse proxy such as Traefik in front:
 - **install.sh:** on a RHEL-family or Debian/Ubuntu server, clone the repo and run `./install.sh`. Run it again after `git pull` to update. See [Quick install](docs/install.md#quick-install-with-installsh).
 - **By hand:** [docs/install.md](docs/install.md) walks through a full install on a fresh Rocky Linux 10 VM: packages, the service account, systemd, SELinux, nginx, and a security checklist for running behind Traefik. It also covers what Claude imports cost.
 
+Once it's live, [docs/RUNBOOK.md](docs/RUNBOOK.md) covers checking, backing up and rolling back.
+
 ## Recipe format
 
 Each recipe is one UTF-8 JSON file named in kebab-case, such as `garlic-tomato-spaghetti.json`. The file name becomes the recipe's URL (`#/r/garlic-tomato-spaghetti`), so renaming a file breaks bookmarks to it.
@@ -181,6 +184,10 @@ The import service is built to sit on the public internet behind HTTPS:
 - The Anthropic API key is write-only on the admin page: it is never sent back to the browser, which only sees its last four characters.
 
 nginx returns 403 to known AI crawlers and scraping libraries, and `robots.txt` asks the same crawlers to stay away.
+
+## Contributing
+
+Bug reports and pull requests are welcome. [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) covers setting up, the tests and what to check first.
 
 ## Support
 

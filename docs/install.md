@@ -318,6 +318,7 @@ What the service does to protect itself:
 - **From the command line** (for example if you're locked out): `sudo -u nammet USERS_FILE=/var/lib/nammet/users.json node /opt/nammet-api/tools/add-user.js <name> [--role admin|importer] [--permanent]` adds a user or resets a password. New users are importers unless you pass `--role admin` (or there's no admin yet). The password is temporary unless you pass `--permanent`, for example when resetting your own. Add `--remove` to remove a user, or use `--list` instead of a name. Changes made this way don't reach sessions that are already open until they expire or the service restarts (`sudo systemctl restart nammet-api`).
 - **Logs:** `journalctl -u nammet-api -f`. Each import logs who imported what and which method was used. Claude imports also log token usage.
 - **Restarting** signs everyone out, because sessions are kept in memory.
+- **Checks, backups and undoing an update:** see the [runbook](RUNBOOK.md).
 - **Updating:** in `~/nammet-recipe-website`, pull the changes and run the installer again. This works for an install done by hand too.
 
   ```sh
@@ -376,4 +377,4 @@ USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json \
 
 Then open http://127.0.0.1:3000. On Windows PowerShell, set the variables with `$env:USERS_FILE = "./dev-users.json"` and so on. Recipes saved this way land in the repo's `var/www/nammet/recipes/` folder, so delete any test recipes before committing. `dev-users.json`, `dev-settings.json`, the generated `var/www/nammet/theme/` folder and photos other than the example recipe's are gitignored.
 
-Tests for the parts that don't need Claude: `npm test`.
+To run the tests, see [Contributing](CONTRIBUTING.md#tests).

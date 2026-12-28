@@ -56,7 +56,7 @@ Never use `COOKIE_SECURE=false` on a site other people can reach.
 |---|---|
 | `/var/www/nammet/recipes` | The recipe files |
 | `/var/www/nammet/photos` | The recipe photos |
-| `/var/lib/nammet` | `users.json` and `settings.json` (the admin page's settings, including an API key saved there) |
+| `/var/lib/nammet` | `users.json` and `settings.json` (the admin page's settings, including the site icon and an API key saved there) |
 
 A new named volume starts with the example recipe. A bind-mounted host folder starts as it is, so you can point the recipes volume at a folder of recipes you already have:
 
