@@ -32,6 +32,16 @@ export const config = {
   maxUploadBytes: num(env.MAX_UPLOAD_MB, 20) * 1024 * 1024,
   maxFetchBytes: num(env.MAX_FETCH_MB, 5) * 1024 * 1024,
 
+  // Video imports. Captions are read from the video's page on every install. The optional
+  // tools (see import/video-tools.js) are used when they're found in videoToolsDir, or on
+  // the PATH for ffmpeg and whisper-cli. Never in demo mode: anyone could tie up the server.
+  videoTools: bool(env.VIDEO_TOOLS, true) && !bool(env.DEMO_MODE, false),
+  videoToolsDir: env.VIDEO_TOOLS_DIR || '/opt/nammet-tools',
+  videoTmpDir: env.VIDEO_TMP_DIR || '',
+  videoMaxMinutes: num(env.VIDEO_MAX_MINUTES, 20),
+  videoTranscribeMinutes: num(env.VIDEO_TRANSCRIBE_MINUTES, 30),
+  maxVideoBytes: num(env.MAX_VIDEO_UPLOAD_MB, 200) * 1024 * 1024,
+
   // Claude fallback for PDFs, photos, plain text and pages without recipe markup.
   // A key, model or effort set on the admin page overrides these (see settings.js).
   apiKey: env.ANTHROPIC_API_KEY || '',

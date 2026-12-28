@@ -2,7 +2,7 @@
 
 A self-hosted recipe website for one household or a small group. Recipes are plain JSON files in a folder, the front end is a single HTML page with vanilla JavaScript and CSS, and nginx serves the lot. There is no database, no build step and no front-end dependencies.
 
-An optional Node service adds sign-in, recipe import (from a file, a web page or pasted text), adding recipes in a form, and an admin page. Without it, the site still browses and cooks.
+An optional Node service adds sign-in, recipe import (from a file, a web page, a video or pasted text), adding recipes in a form, and an admin page. Without it, the site still browses and cooks.
 
 ![A recipe page: a photo of the dish, the title and description, and a bar with servings and US/metric controls](screenshots/recipe-desktop.webp#only-light)
 ![A recipe page: a photo of the dish, the title and description, and a bar with servings and US/metric controls](screenshots/recipe-desktop-dark.webp#only-dark)
@@ -29,6 +29,7 @@ An optional Node service adds sign-in, recipe import (from a file, a web page or
 **With the import service**
 
 - Import from a recipe web page, PDF, cookbook photo or plain text.
+- Import from a YouTube, TikTok or Instagram link, with optional tools for videos whose recipe is only spoken or shown.
 - Write or edit recipes in a form, with a live preview and photos.
 - An admin page for users, the site's look (including colourblind-friendly themes) and the Claude model and API key.
 

@@ -144,7 +144,11 @@ test('private addresses are blocked', async () => {
   for (const ip of ['127.0.0.1', '10.1.2.3', '192.168.1.10', '172.16.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '::ffff:7f00:1', '::ffff:a9fe:a9fe']) {
     assert.equal(isPublicAddress(ip), false, ip);
   }
-  for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8'])assert.equal(isPublicAddress(ip), true, ip);
+  for (const ip of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808', '64:ff9b::8.8.8.8'])assert.equal(isPublicAddress(ip), true, ip);
+  // NAT64 is as public as the IPv4 address inside it
+  for (const ip of ['64:ff9b::7f00:1', '64:ff9b::a00:1', '64:ff9b::a9fe:a9fe', '64:ff9b::192.168.1.1', '64:ff9b::1', '64:ff9b::', '64:ff9b:0:0:0:0:808:808', '64:ff9b:1::808:808']) {
+    assert.equal(isPublicAddress(ip), false, ip);
+  }
 
   for (const url of ['http://127.0.0.1/', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/', 'http://localhost/', 'file:///etc/passwd', 'http://example.com:8080/', 'http://2130706433/']) {
     await assert.rejects(fetchUrl(url), /private|reserved|Only|ports/i, url);

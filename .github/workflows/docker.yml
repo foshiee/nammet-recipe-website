@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: shellcheck
-        run: shellcheck install.sh docker/*.sh docker/add-user
+        run: shellcheck install.sh docker/*.sh docker/add-user opt/nammet-api/tools/*.sh
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -76,6 +76,22 @@ jobs:
       - name: Logs
         if: always()
         run: docker logs nammet || true
+      - name: Build with the video tools
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: video
+          load: true
+          tags: nammet:test-video
+          cache-from: type=gha
+      - name: The video tools run
+        run: |
+          docker run --rm --entrypoint sh -u node nammet:test-video -c '
+            set -e; cd /tmp
+            /opt/nammet-tools/yt-dlp --version
+            ffmpeg -v error -f lavfi -i testsrc=d=2 -f lavfi -i sine=d=2 -pix_fmt yuv420p t.mp4
+            ffmpeg -v error -i t.mp4 -vn -ac 1 -ar 16000 t.wav
+            whisper-cli -m /opt/nammet-tools/whisper-model.bin -f t.wav -np -nt'
 
   install-ubuntu:
     runs-on: ubuntu-24.04
@@ -139,4 +155,23 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+      # The same version with the video tools: 1.2.0-video, 1.2-video, 1-video, latest-video
+      - id: meta-video
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: suffix=-video,onlatest=true
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: video
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta-video.outputs.tags }}
+          labels: ${{ steps.meta-video.outputs.labels }}
           cache-from: type=gha
