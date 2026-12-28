@@ -252,7 +252,7 @@ Everything except the packages goes in `/opt/nammet-tools`. The service finds it
 
 **Speed.** Transcribing uses all the VM's cores at low priority, so the site stays usable. In a test limited to 2 cores, a 1-minute video took 30 seconds to transcribe. A 20-minute video would take around 10 minutes at that rate, and longer on a slower processor.
 
-**Settings.** `VIDEO_MAX_MINUTES`, `VIDEO_TRANSCRIBE_MINUTES`, `MAX_VIDEO_UPLOAD_MB` and `VIDEO_TOOLS` in `/etc/nammet/api.env`; `api.env.example` describes each. Restart the service after a change.
+**Settings.** `VIDEO_MAX_MINUTES`, `VIDEO_TRANSCRIBE_MINUTES`, `MAX_VIDEO_UPLOAD_MB` and `VIDEO_TOOLS` in `/etc/nammet/api.env`; `api.env.example` describes each. Restart the service after a change (`sudo systemctl restart nammet-api`).
 
 **Large uploads through a proxy.** Traefik 3 stops reading a request after 60 seconds by default, which can cut off a big video on a slow connection. Raise `respondingTimeouts.readTimeout` on its HTTPS entry point if that happens. Cloudflare's free plan refuses uploads over 100 MB.
 
@@ -299,7 +299,8 @@ What the service does to protect itself:
 - Sessions use random tokens in `HttpOnly; Secure; SameSite=Strict` cookies, and every POST must carry a custom header, which blocks cross-site requests.
 - Web-address imports refuse private, loopback and cloud-metadata addresses, including through redirects.
 - nginx sends a Content-Security-Policy that only lets the page run the site's own scripts, and forbids other sites from framing it, along with `X-Content-Type-Options: nosniff` and a `Referrer-Policy`.
-- Uploads are limited to 20 MB (200 MB for videos, with the video tools), and file types are identified from their contents, not their names. nginx checks that you're signed in as someone who can import before it accepts a video upload.
+- nginx checks that you're signed in as someone who can import before it accepts an uploaded file, so nobody else can fill the disk. Everything else sent to the service is limited to 1 MB.
+- Uploads are limited to 20 MB (200 MB for videos, with the video tools), and file types are identified from their contents, not their names. To change the limits, set `MAX_UPLOAD_MB` and `MAX_VIDEO_UPLOAD_MB` in `/etc/nammet/api.env` and restart the service. nginx's own ceilings are 100 MB and 2 GB.
 - The video tools run with a time limit, in a temporary folder that's deleted afterwards, and without the service's environment, so they never see the API key. ffmpeg may only open local files, and yt-dlp is only given addresses the service has rebuilt from a recognised YouTube, TikTok or Instagram link.
 - Photos are scaled down and re-saved as JPEG in the browser before they're uploaded, which drops the camera's metadata, such as where the photo was taken. The server then accepts only JPEG files under 5 MB, removes any metadata again (including between the scans of a progressive JPEG and anything after the image ends), and writes them only to the photos folder under a name made from the recipe and the file's contents. It only deletes photos it named itself. A web page's photo is downloaded with the same protections as the page.
 - A recipe's `image` can only name a file in the site's own photos folder, so pages never load anything from other sites.

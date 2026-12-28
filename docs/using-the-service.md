@@ -63,7 +63,7 @@ Claude is told not to guess, so an ingredient whose amount it can't find is left
 
 **If a link is refused.** To a platform, the service is a visitor without an account, and it may be turned away even though the video is public. Cloud servers are refused more often than home connections, and a page change on their side can break importing for a while. Instead, you can:
 
-- save the video to your device and import it under **From a file** (needs the video tools; 200 MB at most)
+- save the video to your device and import it under **From a file** (needs the video tools; 200 MB at most, unless your admin has changed the limit)
 - copy the caption into **Paste text**
 - import a screenshot of the recipe.
 

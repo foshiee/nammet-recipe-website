@@ -87,10 +87,10 @@ Set these with `-e` or under `environment:` in the compose file.
 | `REAL_IP_FROM` | empty | The reverse proxy's addresses or CIDR ranges, comma-separated. See below. |
 | `COOKIE_SECURE` | `true` | Keep it on. Turn it off only for a local trial. |
 | `SESSION_HOURS` | `168` | How long a sign-in lasts. |
-| `MAX_UPLOAD_MB`, `MAX_FETCH_MB` | `20`, `5` | Size limits for uploads and fetched web pages. You can only lower `MAX_UPLOAD_MB`, because nginx in the image refuses anything over 20 MB. |
+| `MAX_UPLOAD_MB`, `MAX_FETCH_MB` | `20`, `5` | Size limits for uploads and fetched web pages. `MAX_UPLOAD_MB` can go up to about 95, because nginx refuses anything over 100 MB. Uploads are held in memory, up to four at a time. |
 | `VIDEO_MAX_MINUTES`, `VIDEO_TRANSCRIBE_MINUTES` | `20`, `30` | With the `-video` image: the longest video to read, and the longest to spend transcribing one. |
 | `VIDEO_TOOLS` | `true` | `false` stops the `-video` image using its tools. |
-| `MAX_VIDEO_UPLOAD_MB` | `200` | With the `-video` image: the size limit for saved videos. You can only lower it, because nginx in the image refuses anything over 201 MB. |
+| `MAX_VIDEO_UPLOAD_MB` | `200` | With the `-video` image: the size limit for saved videos. It can go up to about 2000, because nginx refuses anything over 2 GB. |
 | `DEMO_MODE` | `false` | For a public demo with a shared admin login. See [below](#running-a-public-demo). |
 | `DEMO_HINT` | empty | Text shown on the sign-in screen, such as the demo login. Up to 200 characters, and public. |
 | `DEMO_AI_IMPORTS`, `DEMO_AI_IMPORTS_TOTAL` | `10`, `100` | In demo mode, how many imports that need Claude each visitor address and the whole site get per 24 hours. `0` turns them off. |

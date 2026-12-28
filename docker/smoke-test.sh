@@ -42,8 +42,10 @@ if [ "$code" = 403 ]; then pass "POST without X-Requested-With refused"; else fa
 # The service would refuse this too, but as JSON: a plain page means nginx did, before the upload
 # 2 MB, as nginx's default size limit is 1 MB and must not get in the way
 head -c 2097152 /dev/zero > "$TMP/upload"
-code=$(status "$TMP/video" -X POST -H 'X-Requested-With: nammet' -F "file=@$TMP/upload;filename=a.mp4" "$BASE/api/import/video")
-if [ "$code" = 401 ] && ! grep -q '"error"' "$TMP/video"; then pass "video upload refused by nginx when signed out"; else fail "video upload refused by nginx when signed out (HTTP $code)"; fi
+for route in import import/video recipes/photo admin/favicon; do
+  code=$(status "$TMP/refused" -X POST -H 'X-Requested-With: nammet' -F "file=@$TMP/upload;filename=a.mp4" "$BASE/api/$route")
+  if [ "$code" = 401 ] && ! grep -q '"error"' "$TMP/refused"; then pass "upload to $route refused by nginx when signed out"; else fail "upload to $route refused by nginx when signed out (HTTP $code)"; fi
+done
 
 if [ -n "${SMOKE_USER:-}" ]; then
   # The cookie is Secure, which curl won't send back over plain http by itself,
