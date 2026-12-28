@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +69,23 @@ async function importAll(files, fields = {}) {
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   const res = await fetch(`http://127.0.0.1:${port}/api/import`, { method: 'POST', headers: { 'X-Requested-With': 'nammet', Cookie: cookie }, body: form, signal: AbortSignal.timeout(10_000) });
   return { status: res.status, body: await res.json() };
+}
+
+// An upload whose body stops partway through the file. With `missing` bytes still promised,
+// the connection is dropped once the service has started reading; with none, it's answered.
+function cutOff(missing = 0) {
+  const body = '--X\r\nContent-Disposition: form-data; name="file"; filename="a.jpg"\r\nContent-Type: image/jpeg\r\n\r\nabc';
+  return new Promise((resolve, reject) => {
+    let answer = '';
+    const socket = net.connect(port, '127.0.0.1', () => {
+      socket.write(`POST /api/import HTTP/1.1\r\nHost: localhost\r\nX-Requested-With: nammet\r\nCookie: ${cookie}\r\nContent-Type: multipart/form-data; boundary=X\r\nContent-Length: ${body.length + missing}\r\nConnection: close\r\n\r\n${body}`);
+      if (missing) setTimeout(() => socket.destroy(), 100);
+    });
+    socket.setTimeout(5000, () => socket.destroy(new Error('no answer')));
+    socket.on('data', (c) => { answer += c; });
+    socket.on('error', reject);
+    socket.on('close', () => resolve(answer));
+  });
 }
 
 before(async () => {
@@ -142,4 +160,17 @@ test('one photo is asked about as before, and each import counts once in the dem
   assert.equal((await importAll([jpeg('one'), jpeg('two')])).status, 200);
   assert.equal((await importAll([jpeg('one'), jpeg('two')])).status, 429);
   assert.equal(requests.length, 0);
+});
+
+test('an upload cut off partway is refused, and the service keeps running', async () => {
+  assert.match(await cutOff(), /^HTTP\/1\.1 400 [^]*The upload could not be read/);
+  assert.equal(server.exitCode, null);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/me`)).status, 200);
+});
+
+test("abandoned uploads don't keep their import places", async () => {
+  for (let i = 0; i < 4; i++) await cutOff(1000); // MAX_IMPORTS in server.js
+  await new Promise((resolve) => { setTimeout(resolve, 200); });
+  const { status, body } = await importAll([Buffer.from('{"title":"Toast","ingredients":[{"name":"bread"}],"steps":["Toast it."]}')]);
+  assert.equal(status, 200, body.error);
 });
