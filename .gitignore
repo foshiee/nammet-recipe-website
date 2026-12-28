@@ -56,3 +56,6 @@ dev-settings*.json
 
 # Results of opt/nammet-api/tools/compare-models.js (stills and captions from other people's videos)
 /compare/
+
+# Generated codemaps and scan report (/ecc:update-codemaps)
+/.reports/
