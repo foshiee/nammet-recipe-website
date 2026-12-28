@@ -31,19 +31,31 @@ const freePort = () => new Promise((resolve, reject) => {
   });
 });
 
+// Returns a function that stops the service, and throws its log if it had already stopped by
+// itself: a crash can otherwise look like a page that didn't do what the test expected.
 async function startServer(env) {
   const server = spawn(process.execPath, ['server.js'], { cwd: path.join(repo, 'opt/nammet-api'), env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
-  await new Promise((resolve, reject) => {
+  let stopping = false;
+  const closed = new Promise((resolve) => server.once('close', (code, signal) => resolve(code ?? signal)));
+  const crashed = closed.then((why) => {
+    if (!stopping) throw new Error(`The service stopped by itself (${why}):\n${log}`);
+  });
+  crashed.catch(() => {}); // reported by whoever awaits it
+  const listening = new Promise((resolve) => {
     const read = (chunk) => {
       log += chunk;
       if (log.includes('listening')) resolve();
     };
     server.stdout.on('data', read);
     server.stderr.on('data', read);
-    server.on('exit', (code) => reject(new Error(`The service stopped (${code}):\n${log}`)));
   });
-  return server;
+  await Promise.race([listening, crashed]);
+  return async () => {
+    stopping = server.exitCode === null && server.signalCode === null;
+    if (stopping) server.kill();
+    await crashed;
+  };
 }
 
 export const test = base.extend({
@@ -58,42 +70,45 @@ export const test = base.extend({
 
   site: async ({ usersFile }, use) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'nammet-browser-'));
-    const root = path.join(dir, 'www');
-    for (const d of ['recipes', 'photos', 'theme']) await fs.mkdir(path.join(root, d), { recursive: true });
-    for (const f of ['index.html', 'app.js', 'style.css', 'fonts', 'recipes/example-recipe.json', 'photos/example-recipe.jpg']) {
-      await fs.cp(path.join(www, f), path.join(root, f), { recursive: true });
+    let stop = async () => {};
+    try {
+      const root = path.join(dir, 'www');
+      for (const d of ['recipes', 'photos', 'theme']) await fs.mkdir(path.join(root, d), { recursive: true });
+      for (const f of ['index.html', 'app.js', 'style.css', 'fonts', 'recipes/example-recipe.json', 'photos/example-recipe.jpg']) {
+        await fs.cp(path.join(www, f), path.join(root, f), { recursive: true });
+      }
+      await fs.copyFile(usersFile, path.join(dir, 'users.json'));
+
+      const port = await freePort();
+      stop = await startServer({
+        PATH: process.env.PATH,
+        HOST: '127.0.0.1',
+        PORT: String(port),
+        COOKIE_SECURE: 'false',
+        VIDEO_TOOLS: 'false',
+        DEV_STATIC_ROOT: root,
+        RECIPES_DIR: path.join(root, 'recipes'),
+        PHOTOS_DIR: path.join(root, 'photos'),
+        THEME_DIR: path.join(root, 'theme'),
+        USERS_FILE: path.join(dir, 'users.json'),
+        SETTINGS_FILE: path.join(dir, 'settings.json')
+      });
+
+      const recipeFile = (slug) => path.join(root, 'recipes', slug + '.json');
+      await use({
+        url: `http://127.0.0.1:${port}`,
+        photos: () => fs.readdir(path.join(root, 'photos')),
+        recipe: async (slug) => JSON.parse(await fs.readFile(recipeFile(slug), 'utf8')),
+        writeRecipe: (slug, recipe) => fs.writeFile(recipeFile(slug), JSON.stringify(recipe)),
+        hasRecipe: (slug) => fs.access(recipeFile(slug)).then(() => true, () => false)
+      });
+    } finally {
+      try {
+        await stop();
+      } finally {
+        await fs.rm(dir, { recursive: true });
+      }
     }
-    await fs.copyFile(usersFile, path.join(dir, 'users.json'));
-
-    const port = await freePort();
-    const server = await startServer({
-      PATH: process.env.PATH,
-      HOST: '127.0.0.1',
-      PORT: String(port),
-      COOKIE_SECURE: 'false',
-      VIDEO_TOOLS: 'false',
-      DEV_STATIC_ROOT: root,
-      RECIPES_DIR: path.join(root, 'recipes'),
-      PHOTOS_DIR: path.join(root, 'photos'),
-      THEME_DIR: path.join(root, 'theme'),
-      USERS_FILE: path.join(dir, 'users.json'),
-      SETTINGS_FILE: path.join(dir, 'settings.json')
-    });
-
-    const recipeFile = (slug) => path.join(root, 'recipes', slug + '.json');
-    await use({
-      url: `http://127.0.0.1:${port}`,
-      photos: () => fs.readdir(path.join(root, 'photos')),
-      recipe: async (slug) => JSON.parse(await fs.readFile(recipeFile(slug), 'utf8')),
-      writeRecipe: (slug, recipe) => fs.writeFile(recipeFile(slug), JSON.stringify(recipe)),
-      hasRecipe: (slug) => fs.access(recipeFile(slug)).then(() => true, () => false)
-    });
-
-    server.removeAllListeners('exit');
-    const stopped = new Promise((resolve) => server.once('exit', resolve));
-    server.kill();
-    await stopped;
-    await fs.rm(dir, { recursive: true });
   },
 
   baseURL: async ({ site }, use) => use(site.url),

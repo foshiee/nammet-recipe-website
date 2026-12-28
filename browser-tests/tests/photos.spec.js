@@ -38,19 +38,41 @@ test('cropping, saving and removing a photo', async ({ page, site }) => {
   expect(await site.photos()).toEqual(['example-recipe.jpg']);
 });
 
-test('dragging moves the photo in its frame', async ({ page }) => {
+test('dragging moves the photo with the pointer', async ({ page }) => {
   await openAs(page, 'importer', '#/r/example-recipe');
-  await choose(page, 'Change photo', photo('new.jpg'));
+  // Red in the top left corner, blue in the other three
+  const corners = await page.evaluate(() => {
+    const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 800 });
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#00f';
+    ctx.fillRect(0, 0, 1200, 800);
+    ctx.fillStyle = '#f00';
+    ctx.fillRect(0, 0, 600, 400);
+    return c.toDataURL('image/jpeg').split(',')[1];
+  });
+  await choose(page, 'Change photo', { name: 'corners.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(corners, 'base64') });
   const frame = page.getByRole('dialog').getByRole('application');
   await page.getByRole('slider', { name: 'Zoom' }).fill('3');
-  const picture = () => frame.locator('canvas').evaluate((c) => c.toDataURL());
-  const before = await picture();
+  const middle = () => frame.locator('canvas').evaluate((c) => {
+    const [r, , b] = c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data;
+    return r > 200 && b < 50 ? 'red' : b > 200 && r < 50 ? 'blue' : 'mixed';
+  });
   const box = await frame.boundingBox();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 4 });
-  await page.mouse.up();
-  await expect.poll(picture).not.toBe(before);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const drag = async (dx, dy) => {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(80, 40); // down and to the right, which brings in the top left corner
+  await expect.poll(middle).toBe('red');
+  await drag(-160, 0);
+  await expect.poll(middle).toBe('blue');
+  await drag(160, 0);
+  await expect.poll(middle).toBe('red');
+  await drag(0, -80);
+  await expect.poll(middle).toBe('blue');
 });
 
 test.describe('several photos of one recipe', () => {
