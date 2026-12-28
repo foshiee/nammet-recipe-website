@@ -1,9 +1,10 @@
 // Claude fallback for inputs without structured recipe data: PDFs, photos,
 // plain text, and web pages that have no schema.org markup.
 //
-// The reply is constrained to a JSON schema (structured outputs), so it always
-// parses. It is then converted to the site's format and validated like any other
-// import, and the user reviews it before anything is saved.
+// The reply is constrained to a JSON schema (structured outputs), and one that
+// stopped without matching it is refused. It is then converted to the site's
+// format and validated like any other import, and the user reviews it before
+// anything is saved.
 
 import Anthropic from '@anthropic-ai/sdk';
 import { aiConfig, keyStatus } from '../settings.js';
@@ -263,6 +264,9 @@ async function askClaude(input) {
 
   if (res.stop_reason === 'refusal') throw new LlmError('Claude declined to process this input.', 422);
   if (res.stop_reason === 'max_tokens') throw new LlmError('The recipe was too long for one pass. Try importing a shorter extract.', 422);
+
+  // The answer never matched the schema, so what there is of it can't be trusted
+  if (res.stop_reason === 'schema_enforcement_failed') throw new LlmError("Claude's answer couldn't be read. Try again.", 502);
 
   const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   try {

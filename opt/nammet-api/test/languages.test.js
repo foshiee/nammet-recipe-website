@@ -10,6 +10,7 @@ import path from 'node:path';
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'nammet-language-'));
 const requests = [];
 let broken = false;
+let stop = 'end_turn';
 const translation = {
   is_recipe: true, complete: true, title: 'Potato soup', description: null, servings: 4, time: null, tags: ['soup'], source: null,
   ingredient_groups: [{ heading: null, items: [{ amount: '500', unit: 'g', name: 'potatoes', note: null }] }],
@@ -21,7 +22,7 @@ const api = http.createServer((req, res) => {
   req.on('end', () => {
     requests.push(JSON.parse(body));
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'test', stop_reason: 'end_turn', usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: broken ? '{' : JSON.stringify(translation) }] }));
+    res.end(JSON.stringify({ id: 'msg_1', type: 'message', role: 'assistant', model: 'test', stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: broken ? '{' : JSON.stringify(translation) }] }));
   });
 });
 await new Promise((resolve) => { api.listen(0, '127.0.0.1', resolve); });
@@ -94,6 +95,15 @@ test('a failed translation keeps the original', async () => {
   assert.ok(r.warnings.some((w) => /wasn't translated/.test(w)));
   r = await importFile(page('de'), { language: 'en', beforeClaude: () => { throw Object.assign(new Error('Used up.'), { status: 429 }); } });
   assert.ok(r.warnings.some((w) => /wasn't translated\. Used up/.test(w)));
+});
+
+test("an answer that stopped short of the schema isn't used, even if it parses", async () => {
+  stop = 'schema_enforcement_failed';
+  try {
+    await assert.rejects(importText('Kartoffelsuppe: 500 g Kartoffeln', {}), (e) => e.status === 502 && /couldn't be read/.test(e.message));
+  } finally {
+    stop = 'end_turn';
+  }
 });
 
 test('text and videos are translated in the same request', async () => {

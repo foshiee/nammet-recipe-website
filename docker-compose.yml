@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
     # environment:
     #   ANTHROPIC_API_KEY: ""            # or add the key on the admin page
-    #   MODEL: claude-sonnet-5-5
+    #   MODEL: claude-haiku-5-5
     #   REAL_IP_FROM: 172.18.0.0/16      # the reverse proxy's address or subnet
     #   COOKIE_SECURE: "false"           # only for trying it locally over plain http
 

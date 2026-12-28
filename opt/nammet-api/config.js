@@ -45,7 +45,7 @@ export const config = {
   // Claude fallback for PDFs, photos, plain text and pages without recipe markup.
   // A key, model or effort set on the admin page overrides these (see settings.js).
   apiKey: env.ANTHROPIC_API_KEY || '',
-  model: env.MODEL || 'claude-sonnet-5-5',
+  model: env.MODEL || 'claude-haiku-5-5',
   effort: env.EFFORT || 'medium',
   aiFallbacks: bool(env.AI_FALLBACKS, true),
 

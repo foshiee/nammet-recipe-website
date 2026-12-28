@@ -193,13 +193,24 @@ test('claude settings: admin page overrides the environment', async () => {
   await settings.saveApiKey('');
   assert.equal(settings.keyStatus().source, 'env');
 
-  await settings.saveAi({ model: 'claude-opus-5-5', effort: null });
-  assert.equal(settings.aiConfig().model, 'claude-opus-5-5');
+  assert.equal(settings.aiConfig().model, 'claude-haiku-5-5');
+  await settings.saveAi({ model: 'claude-sonnet-5-6', effort: null });
+  assert.equal(settings.aiConfig().model, 'claude-sonnet-5-6');
   assert.equal(settings.aiConfig().effort, 'medium');
   assert.equal(settings.aiConfig().fallbacks, true);
   await settings.saveAi({ model: 'claude-haiku-5-5', effort: null });
   assert.equal(settings.aiConfig().fallbacks, false);
   assert.throws(() => settings.validateAi({ model: 'gpt-4' }), /model/);
+
+  // A saved model that's no longer offered moves to the closest one and keeps the effort
+  const saved = JSON.parse(await fs.readFile(process.env.SETTINGS_FILE, 'utf8'));
+  for (const model of ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-5-6']) {
+    saved.ai = { model, effort: 'high' };
+    await fs.writeFile(process.env.SETTINGS_FILE, JSON.stringify(saved));
+    await settings.loadSettings();
+    assert.equal(settings.aiConfig().model, 'claude-sonnet-5-6');
+    assert.equal(settings.aiConfig().effort, 'high');
+  }
 });
 
 test('user management and roles', async () => {
