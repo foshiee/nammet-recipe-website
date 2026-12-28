@@ -34,13 +34,21 @@ There's no "forgot password" link: that would need some other way to prove who y
 | Recipe `.json` in this site's format | Validated as is | No |
 | Web address or saved `.html` page with schema.org recipe data (most recipe sites) | Read from the page's recipe data | No |
 | Web page without recipe data, plain text, pasted text | Page text sent to Claude | Yes |
-| PDF, photo or screenshot (JPEG, PNG, WebP, GIF) | File sent to Claude | Yes |
+| PDF, or up to 6 photos or screenshots of one recipe (JPEG, PNG, WebP, GIF) | Sent to Claude | Yes |
 | YouTube, TikTok or Instagram link | The video's caption and any subtitles sent to Claude, then the video itself if needed (see [Videos](#videos)) | Yes |
 | Saved video (MP4, MOV, WebM), with the video tools | Transcript and still frames sent to Claude | Yes |
 
 Every import is checked against [recipe-format.md](recipe-format.md) and shown for review before saving. Claude's results are labelled so you know to check them against the original.
 
 Not supported: HEIC photos (export as JPEG or take a screenshot), Word and other Office files (save as PDF), and pages behind a login or paywall. Large photos are fine: the import page shrinks any over 5 MB before sending them, to about the size Claude reads them at.
+
+### Recipes over several pages
+
+If a recipe runs over more than one page, photograph each page and import the photos together under **From a file**. Choose them all at once, or one at a time with **Add another photo**, up to 6. They're listed with small previews: put them in reading order with the arrows, then select **Import photos**.
+
+Claude joins them into one recipe, and includes anything that shows in two photos only once. A close-up of a hard-to-read part can therefore go in as an extra photo. Each import makes one recipe, so import different recipes separately. If the photos seem to show different ones, only the first is read and the review screen says so. Before saving, check that nothing went missing where one page runs into the next.
+
+Together, the photos must fit the site's upload limit, 20 MB unless it's been changed. The import page shrinks them if they need it.
 
 ### Recipes in another language
 

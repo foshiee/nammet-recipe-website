@@ -28,7 +28,7 @@ An optional Node service adds sign-in, recipe import (from a file, a web page, a
 
 **With the import service**
 
-- Import from a recipe web page, PDF, cookbook photo or plain text.
+- Import from a recipe web page, PDF, photos of a cookbook's pages or plain text.
 - Import from a YouTube, TikTok or Instagram link, with optional tools for videos whose recipe is only spoken or shown.
 - Translate recipes into your language as they're imported.
 - Write or edit recipes in a form, with a live preview and photos.

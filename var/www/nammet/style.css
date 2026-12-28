@@ -788,6 +788,15 @@ h2 {
 .source .button { align-self: flex-start; margin-top: auto; }
 .source.over { outline: 2px dashed var(--ink); outline-offset: 6px; background: var(--tint); }
 
+/* Photos of a recipe to import, in order */
+#imp-pages:empty { display: none; }
+.pages { margin: 0 0 10px; padding: 0; list-style: none; }
+.pages li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.page-n { min-width: 1ch; font-family: var(--font-mono); font-size: 13px; }
+.pages img { flex: none; width: 48px; height: 64px; border-radius: min(var(--radius), 8px); background: var(--tint); object-fit: cover; }
+.page-name { flex: 1; min-width: 0; overflow: hidden; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.sources .pages + .hint { margin-bottom: 10px; }
+
 .method {
   max-width: 40rem;
   margin: 8px 0 16px;

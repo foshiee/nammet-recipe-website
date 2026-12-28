@@ -7,7 +7,7 @@
 // It isn't saved here; the browser shows it on the review screen and uploads it with the recipe.
 
 import { extractJsonLdRecipe, findRecipeObject, imageFrom, mapJsonLdRecipe, pageImage } from './jsonld.js';
-import { extractFromVideo, extractWithClaude, LlmError, requireKey } from './llm.js';
+import { extractFromPhotos, extractFromVideo, extractWithClaude, LlmError, requireKey } from './llm.js';
 import { declaredLanguage, LANGUAGES } from './languages.js';
 import { fetchUrl, FetchError } from './fetch-url.js';
 import { htmlToText } from './text.js';
@@ -142,6 +142,27 @@ const withoutPhoto = ({ photoUrl, ...result }) => result;
 export async function importFile(buffer, opts = {}) {
   if (!buffer || !buffer.length) throw new ImportError('The file is empty.');
   return withoutPhoto(await fromSniffed(sniff(buffer), buffer, opts));
+}
+
+export const MAX_PHOTOS = 6; // in one import. The same number is in app.js.
+
+// Several photos of one recipe, in reading order
+export async function importPhotos(buffers, { beforeClaude, language } = {}) {
+  if (buffers.length > MAX_PHOTOS) throw new ImportError(`A recipe can have up to ${MAX_PHOTOS} photos.`, 413);
+  const photos = buffers.map((buffer, i) => {
+    const { kind, mediaType } = sniff(buffer);
+    if (kind === 'heic') throw new ImportError(`Photo ${i + 1} is a HEIC photo (the iPhone default), which isn't supported. Export it as JPEG, or take a screenshot of it, and try again.`, 415);
+    if (kind !== 'image') throw new ImportError('Only photos can be imported together. Import other files one at a time.', 415);
+    return { buffer, mediaType };
+  });
+  if (beforeClaude) beforeClaude();
+  try {
+    const { recipe, separate } = await extractFromPhotos({ photos, language });
+    return finish(recipe, 'claude', separate ? ['The photos seem to show different recipes, so only the first one was read. Import the others separately.'] : []);
+  } catch (e) {
+    if (e instanceof LlmError) throw new ImportError(e.message, e.status);
+    throw e;
+  }
 }
 
 export async function importText(text, opts = {}) {
