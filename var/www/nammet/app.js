@@ -185,7 +185,7 @@
     userKnown: false,
     demo: false, // DEMO_MODE on the server: user, password, key, model and delete changes are off
     demoHint: '',
-    imp: { busy: false, stage: '', error: '', draft: null },
+    imp: { busy: false, stage: '', error: '', draft: null, pages: [] }, // pages = [{ file, url }], photos waiting to be imported
     languages: [], // [{ code, name }] that imports can be translated into
     language: getPref('language', ''), // the one chosen, or '' to keep the recipe's own
     uploadMb: 20, // the largest file the service takes, apart from videos
@@ -769,6 +769,7 @@ ${vars(a.colors.dark, '  ')}
   // Claude scales photos down to 2576 pixels itself, so text stays as readable as it would be.
   const IMPORT_PHOTO_MAX = { bytes: 5 * 1024 * 1024, edge: 8000 };
   const IMPORT_PHOTO_EDGE = 2576;
+  const MAX_PAGES = 6; // photos of one recipe in an import (MAX_PHOTOS in import/index.js)
 
   async function decodeImage(blob) {
     try {
@@ -825,11 +826,11 @@ ${vars(a.colors.dark, '  ')}
 
   // A photo of a recipe, made small enough to import. One this browser can't open is sent as
   // it is, since the service says what's wrong with it.
-  async function shrinkForImport(file) {
+  async function shrinkForImport(file, maxBytes = IMPORT_PHOTO_MAX.bytes) {
     let p;
     try {
       p = await readPhoto(file);
-      if (file.size <= IMPORT_PHOTO_MAX.bytes && Math.max(p.w, p.h) <= IMPORT_PHOTO_MAX.edge) return file;
+      if (file.size <= maxBytes && Math.max(p.w, p.h) <= IMPORT_PHOTO_MAX.edge) return file;
       return await renderPhoto(p.src, 0, 0, p.w, p.h, { edge: IMPORT_PHOTO_EDGE, quality: 0.9 });
     } catch (e) {
       return file;
@@ -1368,10 +1369,11 @@ ${vars(a.colors.dark, '  ')}
       <div class="sources">
         <form class="source" data-action="import-file" data-drop>
           <h2>From a file</h2>
-          <p class="hint">A recipe .json file, a PDF, a photo or screenshot, a saved web page${state.videoUploadMb ? ', a saved video' : ''}, or a text file. You can also drop a file or a link here.</p>
-          <input type="file" name="file" aria-label="Recipe file"
+          <p class="hint">A recipe .json file, a PDF, photos or screenshots of a recipe (up to ${MAX_PAGES}, one for each page), a saved web page${state.videoUploadMb ? ', a saved video' : ''}, or a text file. You can also drop files or a link here.</p>
+          <div id="imp-pages">${pagesHtml()}</div>
+          <input id="imp-file" type="file" name="file" multiple data-action="imp-file" aria-label="Recipe file"${state.imp.pages.length ? ' hidden' : ''}
             accept=".json,.pdf,.html,.htm,.txt,.md,application/json,application/pdf,text/html,text/plain,image/jpeg,image/png,image/webp,image/gif${state.videoUploadMb ? ',video/*' : ''}">
-          <button class="button" type="submit">Import file</button>
+          <button class="button" type="submit" id="imp-file-go">${importFileLabel()}</button>
         </form>
         <form class="source" data-action="import-url">
           <h2>From a link</h2>
@@ -1414,6 +1416,7 @@ ${vars(a.colors.dark, '  ')}
     const status = document.getElementById('imp-status');
     if (status) status.innerHTML = importStatusHtml();
     app.querySelectorAll('.sources button, .sources input, .sources textarea, #imp-language').forEach((el) => { el.disabled = busy; });
+    drawPages(); // its arrows are also off at either end of the list
   }
 
   function setImportStage(stage) {
@@ -1457,6 +1460,7 @@ ${vars(a.colors.dark, '  ')}
         errors: data.errors || [],
         warnings: data.warnings || []
       });
+      clearPages();
       // The photo the web page publishes, offered for review like the rest
       if (data.photo) setDraftPhoto(base64Blob(data.photo.data, data.photo.mediaType));
     } catch (e) {
@@ -1480,7 +1484,8 @@ ${vars(a.colors.dark, '  ')}
   function clearImport() {
     const d = state.imp.draft;
     if (d && d.photo) URL.revokeObjectURL(d.photo.url);
-    state.imp = { busy: false, stage: '', error: '', draft: null };
+    clearPages();
+    state.imp = { busy: false, stage: '', error: '', draft: null, pages: [] };
   }
 
   // "Start over" on the import screen
@@ -1547,37 +1552,133 @@ ${vars(a.colors.dark, '  ')}
     if (box && d) box.innerHTML = draftPhotoHtml(d);
   }
 
-  async function importFile(file) {
-    if (state.imp.busy) return;
-    if (!file) {
-      state.imp.error = 'Choose a file first.';
-      setImportBusy(false);
+  /* photos of a recipe to import, in reading order */
+
+  // Some systems don't know HEIC, so its type can be empty. The service explains what to do with one.
+  const isPhotoFile = (file) => /^image\//.test(file.type) || /\.hei[cf]$/i.test(file.name);
+
+  function importError(message) {
+    state.imp.error = message;
+    setImportBusy(false);
+  }
+
+  function importFileLabel() {
+    const n = state.imp.pages.length;
+    return n ? `Import ${n} photo${n === 1 ? '' : 's'}` : 'Import file';
+  }
+
+  function pagesHtml() {
+    const { pages, busy } = state.imp;
+    if (!pages.length) return '';
+    const n = pages.length;
+    const off = (when) => (busy || when ? ' disabled' : '');
+    return `
+      <ol class="pages">
+        ${pages.map((p, i) => `
+          <li>
+            <span class="page-n">${i + 1}</span>
+            <img src="${esc(p.url)}" alt="">
+            <span class="page-name">${esc(p.file.name)}</span>
+            <span class="fe-tools">
+              <button type="button" class="fe-tool" data-action="page-move" data-dir="-1" data-i="${i}" aria-label="Move photo ${i + 1} up"${off(i === 0)}>↑</button>
+              <button type="button" class="fe-tool" data-action="page-move" data-dir="1" data-i="${i}" aria-label="Move photo ${i + 1} down"${off(i === n - 1)}>↓</button>
+              <button type="button" class="fe-tool" data-action="page-remove" data-i="${i}" aria-label="Remove photo ${i + 1}"${off(false)}>×</button>
+            </span>
+          </li>`).join('')}
+      </ol>
+      ${n > 1 ? '<p class="hint">These are imported together as one recipe. Put them in reading order.</p>' : ''}
+      <button type="button" class="button secondary" data-action="pick-file" data-for="imp-file"${off(n >= MAX_PAGES)}>Add another photo</button>`;
+  }
+
+  function drawPages() {
+    const box = document.getElementById('imp-pages');
+    if (!box) return;
+    box.innerHTML = pagesHtml();
+    document.getElementById('imp-file').hidden = state.imp.pages.length > 0;
+    document.getElementById('imp-file-go').textContent = importFileLabel();
+  }
+
+  function clearPages() {
+    state.imp.pages.forEach((p) => URL.revokeObjectURL(p.url));
+    state.imp.pages = [];
+  }
+
+  function addPages(files) {
+    const { pages } = state.imp;
+    const room = MAX_PAGES - pages.length;
+    files.slice(0, room).forEach((file) => pages.push({ file, url: URL.createObjectURL(file) }));
+    importError(files.length > room ? `A recipe can have up to ${MAX_PAGES} photos, so ${files.length - room === 1 ? "one wasn't" : `${files.length - room} weren't`} added.` : '');
+  }
+
+  function changePages(el) {
+    const { pages } = state.imp;
+    const i = Number(el.dataset.i);
+    const [page] = pages.splice(i, 1);
+    if (!page) return;
+    let focus;
+    if (el.dataset.action === 'page-move') {
+      const dir = Number(el.dataset.dir);
+      const at = i + dir;
+      pages.splice(at, 0, page);
+      focus = [dir, -dir].map((d) => `[data-action="page-move"][data-dir="${d}"][data-i="${at}"]:not(:disabled)`);
+    } else {
+      URL.revokeObjectURL(page.url);
+      focus = [`[data-action="page-remove"][data-i="${Math.min(i, pages.length - 1)}"]`, '#imp-file'];
+    }
+    importError('');
+    const target = focus.map((q) => app.querySelector(q)).find(Boolean); // redrawn, so put the focus back
+    if (target) target.focus();
+  }
+
+  // Files chosen or dropped under "From a file". Photos are listed first, so more can be added
+  // and put in order. Returns false when there's a single file of another kind to import.
+  function takeFiles(files) {
+    if (files.length && files.every(isPhotoFile)) {
+      addPages(files);
+      return true;
+    }
+    if (files.length > 1 || (files.length && state.imp.pages.length)) {
+      importError('Only photos can be imported together. Import other files one at a time.');
+      return true;
+    }
+    return false;
+  }
+
+  async function importPages() {
+    const imp = state.imp;
+    if (imp.busy) return;
+    imp.error = '';
+    imp.stage = '';
+    setImportBusy(true);
+    const limit = state.uploadMb * 1024 * 1024;
+    const form = new FormData();
+    let total = 0;
+    // One at a time, since a phone may not have the memory to open several big photos at once
+    for (const { file } of imp.pages) {
+      const photo = await shrinkForImport(file, Math.min(IMPORT_PHOTO_MAX.bytes, limit / imp.pages.length));
+      if (state.imp !== imp) return; // signed out meanwhile
+      total += photo.size;
+      form.append('file', photo, file.name);
+    }
+    if (total > limit) {
+      importError(imp.pages.length > 1 ? `Together, the photos must be under ${state.uploadMb} MB. Remove one and try again.` : `Files must be under ${state.uploadMb} MB.`);
       return;
     }
+    imp.busy = false; // runImport() takes over
+    runImport(form);
+  }
+
+  function importFile(file) {
+    if (state.imp.busy) return;
+    if (!file) return importError('Choose a file first.');
     const video = /^video\//.test(file.type) || /\.(mp4|m4v|mov|webm|mkv)$/i.test(file.name);
     if (video && !state.videoUploadMb) {
-      state.imp.error = "This site can't read video files. Paste the video's caption instead, or import a screenshot of the recipe.";
-      setImportBusy(false);
-      return;
-    }
-    const { name } = file;
-    if (/^image\//.test(file.type)) {
-      const imp = state.imp;
-      imp.error = '';
-      imp.stage = '';
-      setImportBusy(true);
-      file = await shrinkForImport(file);
-      if (state.imp !== imp) return; // signed out meanwhile
-      setImportBusy(false);
+      return importError("This site can't read video files. Paste the video's caption instead, or import a screenshot of the recipe.");
     }
     const limitMb = video ? state.videoUploadMb : state.uploadMb;
-    if (file.size > limitMb * 1024 * 1024) {
-      state.imp.error = `${video ? 'Videos' : 'Files'} must be under ${limitMb} MB.`;
-      setImportBusy(false);
-      return;
-    }
+    if (file.size > limitMb * 1024 * 1024) return importError(`${video ? 'Videos' : 'Files'} must be under ${limitMb} MB.`);
     const form = new FormData();
-    form.append('file', file, name);
+    form.append('file', file, file.name);
     runImport(form, { video });
   }
 
@@ -2886,6 +2987,10 @@ ${vars(a.colors.dark, '  ')}
         break;
       }
       case 'photo-remove': removePhoto(); break;
+      case 'page-move':
+      case 'page-remove':
+        changePages(el);
+        break;
       case 'imp-photo-remove': removeDraftPhoto(); break;
       case 'imp-photo-edit':
         if (state.imp.draft && state.imp.draft.photo) setDraftPhoto(state.imp.draft.photo.source, true);
@@ -2948,7 +3053,10 @@ ${vars(a.colors.dark, '  ')}
     switch (form.dataset.action) {
       case 'login': login(form); break;
       case 'password': changePassword(form); break;
-      case 'import-file': importFile(form.elements.file.files[0]); break;
+      case 'import-file':
+        if (state.imp.pages.length) importPages();
+        else importFile(form.elements.file.files[0]);
+        break;
       case 'import-url': runImport({ url: form.elements.url.value.trim() }); break;
       case 'import-text': runImport({ text: form.elements.text.value }); break;
       case 'admin-look': saveLook(form); break;
@@ -2961,7 +3069,7 @@ ${vars(a.colors.dark, '  ')}
     }
   });
 
-  // Drag and drop onto the "From a file" box: a file, or a link dragged from another tab
+  // Drag and drop onto the "From a file" box: files, or a link dragged from another tab
   app.addEventListener('dragover', (e) => {
     const zone = e.target.closest('[data-drop]');
     if (!zone || state.imp.busy) return;
@@ -2980,10 +3088,11 @@ ${vars(a.colors.dark, '  ')}
     e.preventDefault();
     zone.classList.remove('over');
     if (state.imp.busy) return;
-    const file = e.dataTransfer.files[0];
+    const files = [...e.dataTransfer.files];
     const link = (e.dataTransfer.getData('text/uri-list') || '').split('\n').find((l) => /^https?:\/\//i.test(l.trim()));
-    if (file) importFile(file);
-    else if (link) runImport({ url: link.trim() });
+    if (files.length) {
+      if (!takeFiles(files)) importFile(files[0]);
+    } else if (link) runImport({ url: link.trim() });
   });
 
   app.addEventListener('change', (e) => {
@@ -2996,6 +3105,9 @@ ${vars(a.colors.dark, '  ')}
     } else if (el.dataset.action === 'imp-language') {
       state.language = el.value;
       setPref('language', el.value);
+    } else if (el.dataset.action === 'imp-file') {
+      // Emptied once its files are taken, so the same photo can be picked again after removing it
+      if (takeFiles([...el.files])) el.value = '';
     } else if (el.dataset.action === 'user-role') {
       changeRole(el);
     } else if (el.dataset.action === 'photo-file' || el.dataset.action === 'imp-photo-file') {

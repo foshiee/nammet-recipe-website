@@ -122,9 +122,25 @@ This material comes from a cooking video. It may include the caption, a transcri
 - Only describe what the material shows, says or writes. Don't add preparation that is merely usual, such as peeling, and don't list an ingredient, such as oil or salt, unless it is named or you can see it being used. Don't guess at temperatures or times.
 - complete: true only if the material gives both the ingredients with their main amounts and enough of a method to cook from. False if either is missing, or if it only points elsewhere for the recipe ("full recipe in bio").`;
 
+// Several photos of one recipe, and whether they turned out to be of different ones
+const PHOTOS_SCHEMA = {
+  ...SCHEMA,
+  required: [...SCHEMA.required, 'separate_recipes'],
+  properties: { ...SCHEMA.properties, separate_recipes: { type: 'boolean' } }
+};
+
+const PHOTOS_SYSTEM = `${SYSTEM}
+
+This material is several photos of the same recipe, normally its pages in reading order. Combine them into one recipe:
+- A list, a step or a sentence may start on one photo and carry on in the next. Join it up rather than starting a new group or step at each photo.
+- Photos may overlap, or show the same page twice (a close-up, or a second try). Include everything once, reading each part from the photo that shows it most clearly.
+- If the photos are clearly out of order, such as the method before the ingredients or step numbers that jump, put the recipe in its proper order.
+- Ignore parts of a neighbouring recipe that merely share a page with this one.
+- separate_recipes: true only if the photos are of different dishes, each with its own recipe, rather than parts of one. Then convert only the recipe on the first photo. A sauce or side that belongs to the main dish is part of it, not a separate recipe.`;
+
 // The system prompt, asking for a translation if a language (a key of LANGUAGES) was chosen
 export function systemPrompt({ kind, language }) {
-  const prompt = kind === 'video' ? VIDEO_SYSTEM : SYSTEM;
+  const prompt = { video: VIDEO_SYSTEM, photos: PHOTOS_SYSTEM }[kind] || SYSTEM;
   if (!language) return prompt;
   return prompt.replace(KEEP_LANGUAGE, () => `Write the recipe in ${LANGUAGES[language]}, translating everything that is in another language: title, description, tags, headings, ingredient names, notes and steps. Translate only: keep every amount and measure as given, without converting or substituting anything. Foreign names for the units listed below become the listed unit (German "EL" is tbsp), and those units and "to taste" are always written as shown below. A dish's well-known name can stay as it is.`);
 }
@@ -160,6 +176,12 @@ export async function testKey() {
   }
 }
 
+function imageBlock({ buffer, mediaType }) {
+  if (!IMAGE_TYPES.includes(mediaType)) throw new LlmError('That image type is not supported. Use PNG, JPEG, GIF or WebP.', 415);
+  if (buffer.length > MAX_IMAGE_BYTES) throw new LlmError('Images must be under 5 MB. Resize the photo and try again.', 413);
+  return { type: 'image', source: { type: 'base64', media_type: mediaType, data: buffer.toString('base64') } };
+}
+
 function contentFor(input) {
   if (input.kind === 'pdf') {
     return [
@@ -167,12 +189,11 @@ function contentFor(input) {
       { type: 'text', text: 'Convert the recipe in this PDF.' }
     ];
   }
-  if (input.kind === 'image') {
-    if (!IMAGE_TYPES.includes(input.mediaType)) throw new LlmError('That image type is not supported. Use PNG, JPEG, GIF or WebP.', 415);
-    if (input.buffer.length > MAX_IMAGE_BYTES) throw new LlmError('Images must be under 5 MB. Resize the photo and try again.', 413);
+  if (input.kind === 'image') return [imageBlock(input), { type: 'text', text: 'Convert the recipe in this photo.' }];
+  if (input.kind === 'photos') {
     return [
-      { type: 'image', source: { type: 'base64', media_type: input.mediaType, data: input.buffer.toString('base64') } },
-      { type: 'text', text: 'Convert the recipe in this photo.' }
+      ...input.photos.flatMap((p, i) => [{ type: 'text', text: `Photo ${i + 1}:` }, imageBlock(p)]),
+      { type: 'text', text: `Convert the recipe in these ${input.photos.length} photos.` }
     ];
   }
   if (input.kind === 'video') return videoContent(input);
@@ -241,7 +262,7 @@ async function askClaude(input) {
     model,
     max_tokens: 16000,
     system: systemPrompt(input),
-    output_config: { effort, format: { type: 'json_schema', schema: input.kind === 'video' ? VIDEO_SCHEMA : SCHEMA } },
+    output_config: { effort, format: { type: 'json_schema', schema: { video: VIDEO_SCHEMA, photos: PHOTOS_SCHEMA }[input.kind] || SCHEMA } },
     messages: [{ role: 'user', content: contentFor(input) }]
   };
 
@@ -281,6 +302,15 @@ export async function extractWithClaude(input) {
   const out = await askClaude(input);
   if (!out.is_recipe) throw new LlmError("Claude couldn't find a recipe in that input.", 422);
   return toRecipe(out);
+}
+
+// Several photos of one recipe, in order. input: { photos: [{ buffer, mediaType }], language? }
+// -> { recipe, separate }, where separate means they showed different recipes and only the
+// first was read
+export async function extractFromPhotos(input) {
+  const out = await askClaude({ ...input, kind: 'photos' });
+  if (!out.is_recipe) throw new LlmError("Claude couldn't find a recipe in those photos.", 422);
+  return { recipe: toRecipe(out), separate: out.separate_recipes };
 }
 
 // input: { url?, title?, author?, caption?, transcript?, frames?, language? }

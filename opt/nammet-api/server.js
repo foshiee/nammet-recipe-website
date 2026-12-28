@@ -12,7 +12,7 @@
 // from every route below until they've used /api/password.
 //
 // Importers and admins:
-//   POST /api/import    multipart "file", or JSON { url } or { text }  -> draft recipe (nothing saved)
+//   POST /api/import    multipart "file" (several for photos of one recipe), or JSON { url } or { text }  -> draft recipe (nothing saved)
 //                       "language" (a code from languages) translates it; the next route takes it too
 //                       A link to a video gives 202 { job } instead, as it can take minutes
 //   POST /api/import/video    multipart "file", a saved video (needs the video tools) -> 202 { job }
@@ -57,7 +57,7 @@ import busboy from 'busboy';
 import { config } from './config.js';
 import * as auth from './auth.js';
 import * as settings from './settings.js';
-import { importFile, importText, importUrl, importVideoFile, importVideoUrl, isVideoUrl, sniff, ImportError } from './import/index.js';
+import { importFile, importPhotos, importText, importUrl, importVideoFile, importVideoUrl, isVideoUrl, sniff, ImportError, MAX_PHOTOS } from './import/index.js';
 import { LANGUAGES } from './import/languages.js';
 import { findTools, makeWorkDir, removeWorkDir } from './import/video-tools.js';
 import { testKey, LlmError } from './import/llm.js';
@@ -136,35 +136,55 @@ async function readJson(req, limit = 1024 * 1024) {
   }
 }
 
-function readUpload(req, maxBytes = config.maxUploadBytes) {
+// -> { files: [{ buffer, filename }], fields }, with maxBytes covering all the files together
+function readUploads(req, { maxBytes = config.maxUploadBytes, maxFiles = 1 } = {}) {
   return new Promise((resolve, reject) => {
     let bb;
     try {
-      bb = busboy({ headers: req.headers, limits: { files: 1, fileSize: maxBytes, fields: 5, fieldSize: 64 * 1024 } });
+      bb = busboy({ headers: req.headers, limits: { files: maxFiles, fileSize: maxBytes, fields: 5, fieldSize: 64 * 1024 } });
     } catch {
       return reject(new HttpError(400, 'The upload could not be read.'));
     }
-    let file = null;
+    const files = [];
+    let seen = 0;
+    let total = 0;
     let tooBig = false;
+    let tooMany = false;
     const fields = {};
     bb.on('field', (name, value) => { fields[name] = value; });
     bb.on('file', (name, stream, info) => {
-      const chunks = [];
-      stream.on('data', (c) => chunks.push(c));
+      seen++;
+      let chunks = [];
+      stream.on('data', (c) => {
+        total += c.length;
+        if (total > maxBytes) {
+          tooBig = true;
+          chunks = [];
+          files.length = 0;
+        }
+        if (!tooBig) chunks.push(c);
+      });
       stream.on('limit', () => { tooBig = true; });
-      stream.on('end', () => { file = { buffer: Buffer.concat(chunks), filename: info.filename, fields }; });
+      stream.on('end', () => { files.push({ buffer: Buffer.concat(chunks), filename: info.filename }); });
     });
+    bb.on('filesLimit', () => { tooMany = true; });
     bb.on('error', () => reject(new HttpError(400, 'The upload could not be read.')));
     bb.on('close', () => {
+      if (tooMany && maxFiles > 1) return reject(new HttpError(413, `Up to ${maxFiles} photos can be imported together.`));
       if (tooBig) {
         const size = maxBytes < 1048576 ? `${Math.round(maxBytes / 1024)} KB` : `${Math.round(maxBytes / 1048576)} MB`;
-        return reject(new HttpError(413, `Files must be under ${size}.`));
+        return reject(new HttpError(413, `Files must be under ${size}${seen > 1 ? ' in total' : ''}.`));
       }
-      if (!file) return reject(new HttpError(400, 'No file was uploaded.'));
-      resolve(file);
+      if (!files.length) return reject(new HttpError(400, 'No file was uploaded.'));
+      resolve({ files, fields });
     });
     req.pipe(bb);
   });
+}
+
+async function readUpload(req, maxBytes) {
+  const { files: [file], fields } = await readUploads(req, { maxBytes });
+  return { ...file, fields };
 }
 
 // Videos are too big to hold in memory, so this one goes straight to `target`
@@ -336,9 +356,17 @@ const routes = {
       let result;
       let what;
       if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
-        const file = await readUpload(req);
-        what = `file ${file.filename ? logText(file.filename) : '(unnamed)'} (${file.buffer.length} bytes)`;
-        result = await importFile(file.buffer, { ...opts, language: chosenLanguage(file.fields.language) });
+        // One file of any kind, or several photos of the same recipe
+        const { files, fields } = await readUploads(req, { maxFiles: MAX_PHOTOS });
+        opts.language = chosenLanguage(fields.language);
+        if (files.length > 1) {
+          what = `${files.length} photos (${files.reduce((n, f) => n + f.buffer.length, 0)} bytes)`;
+          result = await importPhotos(files.map((f) => f.buffer), opts);
+        } else {
+          const [file] = files;
+          what = `file ${file.filename ? logText(file.filename) : '(unnamed)'} (${file.buffer.length} bytes)`;
+          result = await importFile(file.buffer, opts);
+        }
       } else {
         const body = await readJson(req, config.maxUploadBytes);
         opts.language = chosenLanguage(body.language);
