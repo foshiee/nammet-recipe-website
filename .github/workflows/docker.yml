@@ -25,9 +25,34 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      - name: Service tests
+      - name: Service and front-end tests
         working-directory: opt/nammet-api
         run: npm ci && npm test
+
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install the service
+        working-directory: opt/nammet-api
+        run: npm ci
+      - name: Install Playwright and Chromium
+        working-directory: browser-tests
+        run: npm ci && npx playwright install --with-deps --only-shell chromium
+      - name: Browser tests
+        working-directory: browser-tests
+        run: npm test
+      - name: Keep the traces of failed tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-traces
+          path: browser-tests/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   image:
     runs-on: ubuntu-24.04
@@ -141,7 +166,7 @@ jobs:
 
   publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [lint-test, image, install-ubuntu]
+    needs: [lint-test, browser, image, install-ubuntu]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

@@ -3,7 +3,7 @@
 // Used for schema.org recipes, which only give ingredients as plain strings.
 
 // Units the site converts, with the spellings it accepts (mirrors ALIASES in app.js).
-const UNITS = {
+export const UNITS = {
   tsp: 'tsp', teaspoon: 'tsp', teaspoons: 'tsp', tsps: 'tsp',
   tbsp: 'tbsp', tablespoon: 'tbsp', tablespoons: 'tbsp', tbsps: 'tbsp', tbs: 'tbsp', tbl: 'tbsp', tbls: 'tbsp',
   cup: 'cup', cups: 'cup',

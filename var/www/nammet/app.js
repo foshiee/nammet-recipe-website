@@ -32,12 +32,12 @@
 
   const ALIASES = {
     teaspoon: 'tsp', teaspoons: 'tsp', tsps: 'tsp',
-    tablespoon: 'tbsp', tablespoons: 'tbsp', tbsps: 'tbsp', tbs: 'tbsp',
+    tablespoon: 'tbsp', tablespoons: 'tbsp', tbsps: 'tbsp', tbs: 'tbsp', tbl: 'tbsp', tbls: 'tbsp',
     cups: 'cup',
     'fl oz': 'fl_oz', floz: 'fl_oz', 'fluid ounce': 'fl_oz', 'fluid ounces': 'fl_oz',
     ounce: 'oz', ounces: 'oz', ozs: 'oz',
     pound: 'lb', pounds: 'lb', lbs: 'lb',
-    gram: 'g', grams: 'g', gms: 'g',
+    gram: 'g', grams: 'g', gms: 'g', gr: 'g',
     kilogram: 'kg', kilograms: 'kg', kgs: 'kg',
     milliliter: 'ml', milliliters: 'ml', millilitre: 'ml', millilitres: 'ml', mls: 'ml',
     liter: 'l', liters: 'l', litre: 'l', litres: 'l'

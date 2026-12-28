@@ -142,7 +142,16 @@ USERS_FILE=./dev-users.json SETTINGS_FILE=./dev-settings.json \
 
 `add-user.js` asks for a password. Open http://127.0.0.1:3000 and sign in as `tester` with it. On PowerShell, set each variable with `$env:USERS_FILE = "./dev-users.json"` and so on.
 
-Run the service's tests with `npm test`. They use Node's built-in test runner and need neither network access nor an API key.
+Run the tests, for the service and the front end, with `npm test` in `opt/nammet-api`. They use Node's built-in test runner and need neither network access nor an API key.
+
+The browser tests run the site and service together in Chromium, on temporary copies of the files. They're a separate package, so Playwright is never a dependency of the site. Install the service's packages first (`npm install` in `opt/nammet-api`), then:
+
+```sh
+cd browser-tests
+npm ci
+npx playwright install --only-shell chromium
+npm test
+```
 
 ### Deploying to a server
 
