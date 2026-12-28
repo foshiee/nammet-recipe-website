@@ -161,10 +161,22 @@ export function readInstagram(html) {
   return { title: '', author, caption, seconds: 0, cover: src ? decodeEntities(src[1]) : '', subtitles: '' };
 }
 
-// WebVTT or SRT -> plain text. Rolling captions repeat lines, so repeats are dropped.
-export function subtitleText(vtt) {
+// TikTok's own caption format: { utterances: [{ text, start_time, … }] }. Null if it isn't that.
+function utterances(text) {
+  if (!text.startsWith('{')) return null;
+  try {
+    const list = JSON.parse(text).utterances;
+    return Array.isArray(list) ? list.map((u) => str(u && u.text)).join('\n') : null;
+  } catch {
+    return null;
+  }
+}
+
+// WebVTT, SRT or TikTok's JSON -> plain text. Rolling captions repeat lines, so repeats are dropped.
+export function subtitleText(subtitles) {
+  const text = String(subtitles).replace(/^\uFEFF/, '').trim();
   const out = [];
-  for (const raw of String(vtt).replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const raw of (utterances(text) ?? text).split(/\r?\n/)) {
     const line = decodeEntities(raw.replace(/<[^>]+>/g, '')).trim();
     if (!line || /^(WEBVTT|NOTE\b|STYLE\b|Kind:|Language:)/.test(line) || line.includes('-->') || /^\d+$/.test(line)) continue;
     if (line !== out[out.length - 1]) out.push(line);

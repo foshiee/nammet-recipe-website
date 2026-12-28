@@ -104,6 +104,10 @@ test('Instagram embed page', () => {
 
 test('subtitles to text', () => {
   assert.equal(subtitleText('WEBVTT\nKind: captions\n\n1\n00:00:00.000 --> 00:00:01.000 align:start\nFry the <c>onions</c>\n\n00:00:01.000 --> 00:00:02.000\nFry the onions\nuntil soft &amp; golden\n'), 'Fry the onions\nuntil soft & golden');
+  const tiktok = { utterances: [{ text: 'bring this to a boil ', start_time: 10320, text_color: '#FFFFFFFF' }, { text: 'add the pasta\nand stir' }, { text: 'and stir' }, null, { start_time: 5 }] };
+  assert.equal(subtitleText(JSON.stringify(tiktok)), 'bring this to a boil\nadd the pasta\nand stir');
+  assert.equal(subtitleText('{"utterances":[]}'), '');
+  assert.equal(subtitleText('{sizzling}\nFry the onions'), '{sizzling}\nFry the onions');
 });
 
 /* ---------- the tools ---------- */
