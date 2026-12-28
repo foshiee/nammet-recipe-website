@@ -1,10 +1,10 @@
 // nammet API: login, recipe import and the admin page for the static recipe site.
 // nginx proxies /api/ here; everything else is still served by nginx directly.
 //
-//   GET  /api/me        -> { user, demo, demoHint, languages, videoUploadMb } (user is null when signed
-//                          out; languages only when signed in, videoUploadMb only when signed in
-//                          to a site that can read video files)
-//   POST /api/login     { username, password } -> { user, languages, videoUploadMb }
+//   GET  /api/me        -> { user, demo, demoHint, languages, uploadMb, videoUploadMb } (user is null when
+//                          signed out; languages and uploadMb only when signed in, videoUploadMb
+//                          only when signed in to a site that can read video files)
+//   POST /api/login     { username, password } -> { user, languages, uploadMb, videoUploadMb }
 //   POST /api/logout
 //   POST /api/password  { current, password }   any signed-in user choosing their own password
 //
@@ -16,8 +16,9 @@
 //                       "language" (a code from languages) translates it; the next route takes it too
 //                       A link to a video gives 202 { job } instead, as it can take minutes
 //   POST /api/import/video    multipart "file", a saved video (needs the video tools) -> 202 { job }
-//   GET  /api/import/video/check   -> 204 if this user can upload videos here, else 401 or 403.
-//                       nginx asks this before it takes in an upload (auth_request)
+//   GET  /api/import/check         -> 204 if this user can import, else 401 or 403.
+//   GET  /api/import/video/check   -> the same, and 403 if this site can't read video files.
+//                       nginx asks these before it takes in an upload (auth_request)
 //   GET  /api/import/job?id=  -> { state: 'running', stage }, { state: 'done', result } or
 //                       { state: 'failed', error }; only for whoever started it
 //   GET  /api/recipes/file?slug=   -> { recipe, version }, the saved file for editing
@@ -246,11 +247,12 @@ function adminSettings() {
   };
 }
 
-// For signed-in users: the languages imports can be translated into, and the largest video
-// this site can read, left out without the video tools
+// For signed-in users: the languages imports can be translated into, the largest file they can
+// upload, and the largest video this site can read, left out without the video tools
 async function importSupport() {
   const languages = Object.entries(LANGUAGES).map(([code, name]) => ({ code, name }));
-  return { languages, ...((await findTools()).upload ? { videoUploadMb: Math.round(config.maxVideoBytes / 1048576) } : {}) };
+  const uploadMb = config.maxUploadBytes / 1048576;
+  return { languages, uploadMb, ...((await findTools()).upload ? { videoUploadMb: Math.round(config.maxVideoBytes / 1048576) } : {}) };
 }
 
 // The language an import asked for, or '' to keep the recipe's own
@@ -357,6 +359,14 @@ const routes = {
     } finally {
       importsRunning--;
     }
+  },
+
+  // nginx asks this before it stores any upload but a video. Each upload route still checks
+  // the user itself, and the admin ones check for an admin.
+  'GET /api/import/check': async (req, res) => {
+    requireImporter(req);
+    res.writeHead(204, { 'Cache-Control': 'no-store' });
+    res.end();
   },
 
   // auth_request only understands 401 and 403, so missing tools are a 403 here

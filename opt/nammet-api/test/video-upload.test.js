@@ -31,6 +31,7 @@ const env = {
   VIDEO_TOOLS: 'true',
   VIDEO_TOOLS_DIR: toolsDir,
   VIDEO_TMP_DIR: workDir,
+  MAX_UPLOAD_MB: '3',
   MAX_VIDEO_UPLOAD_MB: '2',
   DEV_STATIC_ROOT: ''
 };
@@ -75,6 +76,7 @@ before(async () => {
   for (const name of ['ffmpeg', 'whisper-cli']) await fs.writeFile(path.join(toolsDir, name), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   await fs.writeFile(path.join(toolsDir, 'ffprobe'), `#!/bin/sh\nwhile [ -e '${hold}' ]; do sleep 0.05; done\nexit 1\n`, { mode: 0o755 });
   for (const username of ['ann', 'bob']) await auth.createUser({ username, password: PASSWORD, role: 'importer' });
+  await auth.createUser({ username: 'new', password: PASSWORD, role: 'importer', temporary: true });
 
   // No file over 1 MB can be written, which stands in for a full disk
   server = spawn('bash', ['-c', "trap '' XFSZ; ulimit -f 1024; exec \"$0\" server.js", process.execPath], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -89,7 +91,7 @@ before(async () => {
     server.stderr.on('data', read);
     server.on('exit', (code) => { clearTimeout(timer); reject(new Error(`server exited (${code}):\n${log}`)); });
   });
-  for (const username of ['ann', 'bob']) {
+  for (const username of ['ann', 'bob', 'new']) {
     const res = await post(null, 'login', { username, password: PASSWORD });
     assert.equal(res.status, 200);
     cookies[username] = res.headers.get('set-cookie').split(';')[0];
@@ -122,7 +124,28 @@ test('an unknown language is refused', async () => {
   await workDirIsEmpty();
 });
 
-test('the check nginx makes before taking in an upload', async () => {
+test('the check nginx makes before taking in a file', async () => {
+  assert.equal((await call(null, 'import/check')).status, 401);
+  assert.equal((await call('ann', 'import/check')).status, 204);
+  assert.equal((await call('new', 'import/check')).status, 403, 'a temporary password');
+});
+
+test('MAX_UPLOAD_MB sets the limit, and the browser is told what it is', async () => {
+  const recipe = JSON.stringify({ title: 'Soup', ingredients: [{ name: 'water' }], steps: ['Boil.'] });
+  const send = async (mb) => {
+    const form = new FormData();
+    form.append('file', new Blob([recipe.padEnd(mb * 1024 * 1024)]), 'soup.json');
+    return call('ann', 'import', { method: 'POST', body: form });
+  };
+  assert.equal((await (await call('ann', 'me')).json()).uploadMb, 3);
+  assert.equal((await (await call(null, 'me')).json()).uploadMb, undefined);
+  assert.equal((await send(2.9)).status, 200);
+  const res = await send(3.1);
+  assert.equal(res.status, 413);
+  assert.equal((await res.json()).error, 'Files must be under 3 MB.');
+});
+
+test('the check nginx makes before taking in a video', async () => {
   const check = async (user) => (await call(user, 'import/video/check')).status;
   assert.equal(await check(null), 401);
   assert.equal(await check('ann'), 204);

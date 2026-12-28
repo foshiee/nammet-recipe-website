@@ -188,6 +188,7 @@
     imp: { busy: false, stage: '', error: '', draft: null },
     languages: [], // [{ code, name }] that imports can be translated into
     language: getPref('language', ''), // the one chosen, or '' to keep the recipe's own
+    uploadMb: 20, // the largest file the service takes, apart from videos
     videoUploadMb: 0, // the largest video this site can read, or 0 without the video tools
     edit: null, // the draft on #/edit/<slug>, kept apart so an import in progress survives
     editor: getPref('editor', 'form') === 'json' ? 'json' : 'form',
@@ -1142,7 +1143,7 @@ ${vars(a.colors.dark, '  ')}
         (res.status === 403 ? "You can't do that with this account, or this site doesn't allow it." : '') ||
         (res.status === 413 ? 'That file is too large for this server.' : '') ||
         (res.status === 429 ? 'Too many requests. Wait a minute and try again.' : '') ||
-        (res.status === 404 || res.status >= 502 ? "The import service isn't available on this server." : `Request failed (HTTP ${res.status}).`);
+        (res.status === 404 || res.status >= 500 ? "The import service isn't available on this server." : `Request failed (HTTP ${res.status}).`);
       throw Object.assign(new Error(msg), { status: res.status, data });
     }
     return data;
@@ -1154,6 +1155,7 @@ ${vars(a.colors.dark, '  ')}
       state.user = me.user;
       state.demo = !!me.demo;
       state.demoHint = me.demoHint || '';
+      state.uploadMb = me.uploadMb || state.uploadMb;
       state.videoUploadMb = me.videoUploadMb || 0;
       state.languages = me.languages || [];
       if (!state.demo) setLocalLook(null); // left over from when this site was a demo
@@ -1176,7 +1178,6 @@ ${vars(a.colors.dark, '  ')}
     .replace(/^-+|-+$/g, '')
     .slice(0, 80)
     .replace(/-+$/, '');
-  const MAX_UPLOAD = 20 * 1024 * 1024;
 
   const METHOD_TEXT = {
     json: 'Read directly from a recipe file.',
@@ -1536,8 +1537,9 @@ ${vars(a.colors.dark, '  ')}
       setImportBusy(false);
       return;
     }
-    if (file.size > (video ? state.videoUploadMb * 1024 * 1024 : MAX_UPLOAD)) {
-      state.imp.error = video ? `Videos must be under ${state.videoUploadMb} MB.` : 'Files must be under 20 MB.';
+    const limitMb = video ? state.videoUploadMb : state.uploadMb;
+    if (file.size > limitMb * 1024 * 1024) {
+      state.imp.error = `${video ? 'Videos' : 'Files'} must be under ${limitMb} MB.`;
       setImportBusy(false);
       return;
     }
@@ -2163,6 +2165,7 @@ ${vars(a.colors.dark, '  ')}
     try {
       const data = await api('login', { method: 'POST', json: { username: form.elements.username.value, password: form.elements.password.value } });
       state.user = data.user;
+      state.uploadMb = data.uploadMb || state.uploadMb;
       state.videoUploadMb = data.videoUploadMb || 0;
       state.languages = data.languages || [];
       state.imp.error = '';
