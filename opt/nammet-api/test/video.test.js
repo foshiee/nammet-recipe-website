@@ -164,6 +164,26 @@ test('an uploaded video is transcribed and sent with its frames', async () => {
   assert.equal(stages.at(-1), 'converting');
 });
 
+test('stills are close enough together to catch a caption shown for 0.4 seconds', async () => {
+  await fs.rename(path.join(toolsDir, 'ffmpeg'), path.join(toolsDir, 'ffmpeg-usual'));
+  await script('ffmpeg', `echo "$@" >> '${tmp}/ffmpeg.log'\nexec "$(dirname "$0")/ffmpeg-usual" "$@"`);
+  const framesFor = async (seconds) => {
+    await fs.writeFile(path.join(tmp, 'ffmpeg.log'), '');
+    await probeSays(seconds);
+    claude.replies = [reply()];
+    await importUpload();
+    const [, fps, count] = (await fs.readFile(path.join(tmp, 'ffmpeg.log'), 'utf8')).match(/fps=([\d.]+).*-frames:v (\d+)/);
+    return { gap: 1 / fps, count: Number(count) };
+  };
+  try {
+    assert.ok((await framesFor(18.87)).gap < 0.4);
+    assert.equal((await framesFor(110)).count, 80);
+  } finally {
+    await fs.rename(path.join(toolsDir, 'ffmpeg-usual'), path.join(toolsDir, 'ffmpeg'));
+    await probeSays(30);
+  }
+});
+
 test('incomplete recipes are kept but flagged, and non-recipes refused', async () => {
   claude.replies = [reply({ complete: false }), reply({ is_recipe: false })];
   assert.ok((await importUpload()).warnings.some((w) => /looks incomplete/.test(w)));

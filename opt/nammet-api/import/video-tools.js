@@ -16,7 +16,8 @@ import { config } from '../config.js';
 import { subtitleText, VideoError, PLATFORMS } from './video.js';
 
 const MIN = 60_000;
-const MAX_FRAMES = 48;
+const FRAMES_PER_SECOND = 3;
+const MAX_FRAMES = 80; // the API allows 100 images on its smaller models
 const FRAME_EDGE = 1024;
 const MAX_OUTPUT = 4 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 60_000;
@@ -164,11 +165,12 @@ async function probe(tools, file, dir) {
   return { seconds, sound: types.includes('audio') };
 }
 
-// One still a second, or evenly spaced in a longer video. Ingredients are often shown for only a
-// second or two, in small white text on a pale picture, so the stills are frequent, big enough to
-// read, and sharpened (unsharp), which puts a darker edge around text like that.
+// Three stills a second, or evenly spaced in a longer video. Fast-cut videos show an ingredient's
+// name for as little as 0.4 seconds, often in small white text on a pale picture, so the stills are
+// frequent, big enough to read, and sharpened (unsharp), which puts a darker edge around the text.
+// (Scene detection can't pick them: cuts between shots of one pan score no higher than a moving hand.)
 async function grabFrames(tools, file, dir, seconds) {
-  const count = Math.min(MAX_FRAMES, Math.max(4, Math.ceil(seconds)));
+  const count = Math.min(MAX_FRAMES, Math.max(4, Math.ceil(seconds * FRAMES_PER_SECOND)));
   await run(tools.ffmpeg, ['-v', 'error', '-nostdin', ...LOCAL_ONLY, '-i', file, '-an', '-sn',
     '-vf', `fps=${(count / seconds).toFixed(5)},scale=${FRAME_EDGE}:${FRAME_EDGE}:force_original_aspect_ratio=decrease,unsharp=13:13:2`,
     '-frames:v', String(count), '-q:v', '3', path.join(dir, 'frame-%02d.jpg')], { cwd: dir, timeoutMs: 5 * MIN });
