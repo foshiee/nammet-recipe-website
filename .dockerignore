@@ -2,6 +2,7 @@
 .github
 .claude
 /recipes
+/compare
 docs/
 **/node_modules
 **/dev-*.json

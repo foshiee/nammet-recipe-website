@@ -1,0 +1,9 @@
+# Test videos for compare-models.js. Swap in your own; 10 at most.
+https://www.tiktok.com/@caileeeats/video/7379386881429163310      # whole recipe in the caption
+https://www.tiktok.com/@whatsmomcookin/video/7331815487761894702  # recipe shown on screen at the end
+https://www.tiktok.com/@gimme.delicious/video/6933615077614456069 # hashtags only, no transcript
+https://www.tiktok.com/@fooddudescook/video/7325547015792758059   # recipe spoken, not in the caption
+https://www.tiktok.com/@barbhomekitchen/video/7491705234717412630 # no recipe in the caption, no transcript
+https://www.youtube.com/shorts/mE0_y5XDX74                        # caption has ingredients but no steps
+https://www.youtube.com/watch?v=OCy1Mrra5Hg                       # Spanish, nothing in the caption
+https://www.youtube.com/shorts/Kug8ta_jztM                        # Spanish, longer caption

@@ -53,3 +53,6 @@ dev-settings*.json
 
 # Local Claude Code settings (dev-server preview config)
 .claude/
+
+# Results of opt/nammet-api/tools/compare-models.js (stills and captions from other people's videos)
+/compare/
