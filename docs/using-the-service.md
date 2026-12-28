@@ -69,4 +69,4 @@ Claude is told not to guess, so an ingredient whose amount it can't find is left
 
 Private videos can't be imported by link. Downloading videos may be against a platform's terms, so check them, and keep other people's recipes for your own use.
 
-Claude imports cost a few cents each; see [Cost of Claude imports](install.md#cost-of-claude-imports).
+Claude imports usually cost less than a cent each with the default model; see [Cost of Claude imports](install.md#cost-of-claude-imports).

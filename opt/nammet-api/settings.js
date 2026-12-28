@@ -163,7 +163,13 @@ export const RADIUS = { min: 0, max: 24 };
 // Settings saved before the slider used these named corner styles
 const LEGACY_RADII = { square: 0, subtle: 4, default: 8, round: 14 };
 
-export const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'];
+export const MODELS = ['claude-haiku-5-5', 'claude-sonnet-5-6'];
+// Settings saved with a model that's no longer offered move to the closest one that is
+const REPLACED_MODELS = {
+  'claude-sonnet-5-5': 'claude-sonnet-5-6',
+  'claude-opus-5-5': 'claude-sonnet-5-6',
+  'claude-opus-5-6': 'claude-sonnet-5-6'
+};
 export const EFFORTS = ['low', 'medium', 'high'];
 
 // Matches the defaults at the top of style.css.
@@ -353,6 +359,7 @@ function merge(saved) {
       console.error(`settings: ignoring saved appearance (${e.message})`);
     }
   }
+  if (saved.ai && Object.hasOwn(REPLACED_MODELS, saved.ai.model)) saved.ai.model = REPLACED_MODELS[saved.ai.model];
   try {
     s.ai = validateAi(saved.ai);
   } catch {

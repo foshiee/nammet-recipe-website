@@ -2577,7 +2577,7 @@ ${vars(a.colors.dark, '  ')}
         ${select('model', o.models, ai.model, ai.defaults.model)}
         <label for="ad-effort">Effort</label>
         ${select('effort', o.efforts, ai.effort, ai.defaults.effort)}
-        <p class="hint">Haiku costs about a twentieth of Sonnet and suits clear pages and typed text. Opus is more accurate on blurry photos and messy PDFs, at about twice the price of Sonnet. Higher effort is slower and costs more.</p>
+        <p class="hint">Haiku suits most imports. If blurry photos or messy PDFs come out wrong, try Sonnet, at about 20 times the price. Higher effort is slower and costs more.</p>
         ${demoReason('Changing the model and effort is')}
         <div class="actions"><button class="button" type="submit"${demoOff()}>Save</button></div>
         <div id="msg-ai" aria-live="polite"></div>
