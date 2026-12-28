@@ -90,12 +90,12 @@ The site recognises these units, ignoring capital letters and trailing periods:
 | Unit | Also accepted |
 |---|---|
 | `tsp` | teaspoon, teaspoons, tsps |
-| `tbsp` | tablespoon, tablespoons, tbsps, tbs |
+| `tbsp` | tablespoon, tablespoons, tbsps, tbs, tbl, tbls |
 | `cup` | cups |
 | `fl oz` | floz, fl_oz, fluid ounce, fluid ounces |
 | `oz` | ounce, ounces, ozs |
 | `lb` | pound, pounds, lbs |
-| `g` | gram, grams, gms |
+| `g` | gram, grams, gms, gr |
 | `kg` | kilogram, kilograms, kgs |
 | `ml` | milliliter, milliliters, millilitre, millilitres, mls |
 | `l` | liter, liters, litre, litres |

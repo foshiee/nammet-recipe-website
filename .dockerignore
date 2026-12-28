@@ -3,6 +3,7 @@
 .claude
 /recipes
 /compare
+/browser-tests
 docs/
 **/node_modules
 **/dev-*.json
