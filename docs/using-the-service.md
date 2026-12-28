@@ -40,7 +40,7 @@ There's no "forgot password" link: that would need some other way to prove who y
 
 Every import is checked against [recipe-format.md](recipe-format.md) and shown for review before saving. Claude's results are labelled so you know to check them against the original.
 
-Not supported: HEIC photos (export as JPEG or take a screenshot), Word and other Office files (save as PDF), and pages behind a login or paywall.
+Not supported: HEIC photos (export as JPEG or take a screenshot), Word and other Office files (save as PDF), and pages behind a login or paywall. Large photos are fine: the import page shrinks any over 5 MB before sending them, to about the size Claude reads them at.
 
 ### Recipes in another language
 

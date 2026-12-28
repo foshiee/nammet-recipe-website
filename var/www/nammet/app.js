@@ -764,6 +764,12 @@ ${vars(a.colors.dark, '  ')}
   // JPEG, which leaves the camera's metadata (including where it was taken) behind.
   const PHOTO_EDGE = 1600;
 
+  // Photos of a recipe to import are only redrawn when they're too big for the service
+  // (MAX_IMAGE_BYTES in llm.js) or for Claude, which refuses anything over 8000 pixels.
+  // Claude scales photos down to 2576 pixels itself, so text stays as readable as it would be.
+  const IMPORT_PHOTO_MAX = { bytes: 5 * 1024 * 1024, edge: 8000 };
+  const IMPORT_PHOTO_EDGE = 2576;
+
   async function decodeImage(blob) {
     try {
       return await createImageBitmap(blob);
@@ -792,16 +798,17 @@ ${vars(a.colors.dark, '  ')}
   }
 
   // Draws part of a decoded photo (sx, sy, sw, sh in its own pixels) as the JPEG to upload
-  async function renderPhoto(src, sx, sy, sw, sh) {
-    const scale = Math.min(1, PHOTO_EDGE / Math.max(sw, sh));
+  async function renderPhoto(src, sx, sy, sw, sh, { edge = PHOTO_EDGE, quality = 0.85 } = {}) {
+    const scale = Math.min(1, edge / Math.max(sw, sh));
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(sw * scale));
     canvas.height = Math.max(1, Math.round(sh * scale));
     const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high'; // keeps small text readable
     ctx.fillStyle = '#fff'; // transparent PNGs would otherwise turn black
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
-    const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    const out = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
     if (!out) throw new Error("That photo couldn't be prepared. Try a smaller one.");
     return out;
   }
@@ -813,6 +820,21 @@ ${vars(a.colors.dark, '  ')}
       return await renderPhoto(p.src, 0, 0, p.w, p.h);
     } finally {
       if (p.src.close) p.src.close();
+    }
+  }
+
+  // A photo of a recipe, made small enough to import. One this browser can't open is sent as
+  // it is, since the service says what's wrong with it.
+  async function shrinkForImport(file) {
+    let p;
+    try {
+      p = await readPhoto(file);
+      if (file.size <= IMPORT_PHOTO_MAX.bytes && Math.max(p.w, p.h) <= IMPORT_PHOTO_MAX.edge) return file;
+      return await renderPhoto(p.src, 0, 0, p.w, p.h, { edge: IMPORT_PHOTO_EDGE, quality: 0.9 });
+    } catch (e) {
+      return file;
+    } finally {
+      if (p && p.src.close) p.src.close();
     }
   }
 
@@ -1525,7 +1547,8 @@ ${vars(a.colors.dark, '  ')}
     if (box && d) box.innerHTML = draftPhotoHtml(d);
   }
 
-  function importFile(file) {
+  async function importFile(file) {
+    if (state.imp.busy) return;
     if (!file) {
       state.imp.error = 'Choose a file first.';
       setImportBusy(false);
@@ -1537,6 +1560,16 @@ ${vars(a.colors.dark, '  ')}
       setImportBusy(false);
       return;
     }
+    const { name } = file;
+    if (/^image\//.test(file.type)) {
+      const imp = state.imp;
+      imp.error = '';
+      imp.stage = '';
+      setImportBusy(true);
+      file = await shrinkForImport(file);
+      if (state.imp !== imp) return; // signed out meanwhile
+      setImportBusy(false);
+    }
     const limitMb = video ? state.videoUploadMb : state.uploadMb;
     if (file.size > limitMb * 1024 * 1024) {
       state.imp.error = `${video ? 'Videos' : 'Files'} must be under ${limitMb} MB.`;
@@ -1544,7 +1577,7 @@ ${vars(a.colors.dark, '  ')}
       return;
     }
     const form = new FormData();
-    form.append('file', file, file.name);
+    form.append('file', file, name);
     runImport(form, { video });
   }
 
