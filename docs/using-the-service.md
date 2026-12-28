@@ -6,12 +6,12 @@ The static site works without any of this. If the service is down, browsing and 
 
 ## Signing in and what you can do
 
-Visitors see no sign of the import feature apart from a small **Sign in** link at the bottom of the home page, which opens `#/import` (you can bookmark it too). Once you're signed in, buttons appear at the top right of the home page and stay for the session (7 days by default):
+Visitors see no sign of the import feature apart from a small **Sign in** link at the bottom of every page, which opens `#/import` (you can bookmark it too). Once you're signed in, you stay signed in for 7 days by default, and can use:
 
-- **Add recipe** (importers and admins): import a recipe from a file, a web address, a video link or pasted text, or write one in a form, check the preview, edit it if needed, add a photo of the finished dish, and save it straight into the recipes folder. It appears on the site immediately. A web page's own recipe photo is offered automatically.
+- **Add recipe** (importers and admins), at the top right of the home page: import a recipe from a file, a web address, a video link or pasted text, or write one in a form, check the preview, edit it if needed, add a photo of the finished dish, and save it straight into the recipes folder. It appears on the site immediately. A web page's own recipe photo is offered automatically.
 - **Edit recipe** (importers and admins), under the title of any recipe: change it in a form, or as the raw JSON file for those who prefer it (the browser remembers which). If someone else saves the recipe while you're editing, saving stops and asks whether to load their version or save yours over it. The file name, which is the recipe's address, can't be changed here. Admins also get **Delete recipe** on the same page, which removes the recipe and its photo after a confirmation, and can't be undone.
 - **Add photo / Change photo / Remove photo** (importers and admins), under the title of any recipe.
-- **Admin** (admins only), also at `#/admin`: change the site name and icon, pick a colour theme (each has light and dark colours, and two are designed for colour blindness: protanopia and deuteranopia, or tritanopia) and fine-tune its colours, choose the fonts and corner rounding, and show photos on the home page; add, test or remove the Anthropic API key and pick the model and effort; and add users, change their roles, reset passwords and remove them.
+- **Admin** (admins only), at the bottom of every page and at `#/admin`: change the site name and icon, pick a colour theme (each has light and dark colours, and two are designed for colour blindness: protanopia and deuteranopia, or tritanopia) and fine-tune its colours, choose the fonts and corner rounding, and show photos on the home page; add, test or remove the Anthropic API key and pick the model and effort; and add users, change their roles, reset passwords and remove them.
 
 ## Roles
 
@@ -19,7 +19,7 @@ There are two roles. **Admins** can do everything. **Importers** can only import
 
 ## Demo mode
 
-A server started with `DEMO_MODE=true` is a public demo with a shared admin login, so nothing a visitor writes is kept. Importing and editing work up to the preview (imports that need Claude are capped per visitor each day), the photo editor opens but its photo isn't kept, and the admin page's colours, fonts and corners are saved in the visitor's own browser only. Saving recipes and photos, the appearance, the site name and icon, users, passwords, the API key, the model and effort, and deleting recipes are turned off, and their buttons show as disabled. See [docker.md](docker.md#running-a-public-demo) for setting one up.
+A server started with `DEMO_MODE=true` is a public demo with a shared admin login, so nothing a visitor writes is kept. Importing and editing work up to the preview (imports that need Claude are capped per visitor each day), the photo editor opens but its photo isn't kept, and the admin page's colours, fonts, corners and home-page photos switch are saved in the visitor's own browser only. Saving recipes and photos, the appearance, the site name and icon, users, passwords, the API key, the model and effort, and deleting recipes are turned off, and their buttons show as disabled. See [docker.md](docker.md#running-a-public-demo) for setting one up.
 
 ## Passwords
 
