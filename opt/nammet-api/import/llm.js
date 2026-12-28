@@ -19,7 +19,7 @@ export class LlmError extends Error {
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // API limit per image
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // the site shrinks bigger photos first (IMPORT_PHOTO_MAX in app.js)
 const MAX_TEXT_CHARS = 400_000;
 
 const nullable = (type) => ({ anyOf: [{ type }, { type: 'null' }] });
