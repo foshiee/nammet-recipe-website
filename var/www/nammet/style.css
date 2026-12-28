@@ -741,6 +741,9 @@ h2 {
 
 .imp-status:empty { display: none; }
 
+.imp-language { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 24px; }
+.imp-language label { font-size: 15px; font-weight: 600; }
+
 /* Numbered columns under ink rules, not boxed cards */
 .sources {
   display: grid;

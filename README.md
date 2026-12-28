@@ -67,6 +67,7 @@ On a phone, the servings bar stays at the top of the screen while you cook:
 - Import from a recipe web page. Pages with schema.org Recipe markup (most recipe sites) are parsed directly with no AI involved, and the page's photo comes along.
 - Import from a PDF, a photo of a cookbook page, plain text or a page without markup, using Claude through the Anthropic API. Only these and videos need an API key.
 - Import from a YouTube, TikTok or Instagram link. Claude reads the video's caption and any subtitles. With the optional video tools (yt-dlp, ffmpeg and whisper.cpp), the server can also transcribe videos whose recipe is only spoken or shown, and read videos you've saved.
+- Translate recipes into your language as they're imported.
 - Write a recipe yourself in the same form, with a live preview and a photo.
 - Review every import before saving: a preview, an editor, and validation warnings such as quantities written into step text (which wouldn't scale).
 - Edit saved recipes from the recipe page, in a form or as raw JSON (the site remembers which you prefer). If someone else saves the recipe while you're editing, you're asked before anything is overwritten.

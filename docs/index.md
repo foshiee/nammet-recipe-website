@@ -30,6 +30,7 @@ An optional Node service adds sign-in, recipe import (from a file, a web page, a
 
 - Import from a recipe web page, PDF, cookbook photo or plain text.
 - Import from a YouTube, TikTok or Instagram link, with optional tools for videos whose recipe is only spoken or shown.
+- Translate recipes into your language as they're imported.
 - Write or edit recipes in a form, with a live preview and photos.
 - An admin page for users, the site's look (including colourblind-friendly themes) and the Claude model and API key.
 

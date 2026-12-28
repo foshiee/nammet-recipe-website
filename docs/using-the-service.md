@@ -42,16 +42,24 @@ Every import is checked against [recipe-format.md](recipe-format.md) and shown f
 
 Not supported: HEIC photos (export as JPEG or take a screenshot), Word and other Office files (save as PDF), and pages behind a login or paywall.
 
+### Recipes in another language
+
+Imports keep the recipe's own language unless you choose one under **Import recipes in**, at the top of the import page. Your browser remembers the choice. Claude then translates the title, ingredients, steps and notes, and leaves the amounts as they were.
+
+- Recipe sites normally import without Claude. If the page says it's in a different language from the one you chose, it's sent to Claude to be translated, which needs an API key and costs about the same as a pasted recipe. Pages already in your language still import for free.
+- If a page doesn't say what language it's in, it isn't translated and the review screen says so. Copy the recipe into **Paste text** instead.
+- Recipe `.json` files in this site's format are never translated.
+
 ### Videos
 
 Paste the link under **From a link**, the same as a web page. Share links work too. The video's cover picture is offered as the photo, and its address becomes the recipe's source.
 
 1. **The caption comes first.** The service reads the caption, and TikTok's subtitles, from the video's public page. If they hold the whole recipe, the draft is ready in about 10 seconds.
-2. **Then the video, if the site has the video tools.** When the caption is missing something, the service downloads the video, transcribes what's said on your own server, and sends Claude the transcript with up to 24 still frames. This takes from under a minute to several, and the page shows how far it's got. One video is read at a time, up to 20 minutes long, and the download is deleted straight afterwards.
+2. **Then the video, if the site has the video tools.** When the caption is missing something, the service downloads the video, transcribes what's said on your own server, and sends Claude the transcript with up to 48 still frames, one for each second of a short video. This takes from under a minute to several, and the page shows how far it's got. One video is read at a time, up to 20 minutes long, and the download is deleted straight afterwards.
 
 Without the video tools, you get whatever the caption had. An admin can add them: see [install.md](install.md#video-tools-optional) or [docker.md](docker.md#video-tools).
 
-Claude is told not to guess, so an ingredient whose amount is never written or said is left without one and listed under *Worth checking*.
+Claude is told not to guess, so an ingredient whose amount it can't find is left without one and listed under *Worth checking*. Text that's only on screen for a moment can still be missed, especially in videos over a minute long, so check those against the video.
 
 **If a link is refused.** To a platform, the service is a visitor without an account, and it may be turned away even though the video is public. Cloud servers are refused more often than home connections, and a page change on their side can break importing for a while. Instead, you can:
 

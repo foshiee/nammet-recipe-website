@@ -186,6 +186,8 @@
     demo: false, // DEMO_MODE on the server: user, password, key, model and delete changes are off
     demoHint: '',
     imp: { busy: false, stage: '', error: '', draft: null },
+    languages: [], // [{ code, name }] that imports can be translated into
+    language: getPref('language', ''), // the one chosen, or '' to keep the recipe's own
     videoUploadMb: 0, // the largest video this site can read, or 0 without the video tools
     edit: null, // the draft on #/edit/<slug>, kept apart so an import in progress survives
     editor: getPref('editor', 'form') === 'json' ? 'json' : 'form',
@@ -1153,6 +1155,7 @@ ${vars(a.colors.dark, '  ')}
       state.demo = !!me.demo;
       state.demoHint = me.demoHint || '';
       state.videoUploadMb = me.videoUploadMb || 0;
+      state.languages = me.languages || [];
       if (!state.demo) setLocalLook(null); // left over from when this site was a demo
     } catch (e) {
       state.user = null;
@@ -1317,10 +1320,28 @@ ${vars(a.colors.dark, '  ')}
     }
   }
 
+  // The language to ask for, ignoring a remembered one this site no longer offers
+  const importLanguage = () => (state.languages.some((l) => l.code === state.language) ? state.language : '');
+
+  function languageHtml() {
+    if (!state.languages.length) return '';
+    const chosen = importLanguage();
+    return `
+      <div class="imp-language">
+        <label for="imp-language">Import recipes in</label>
+        <select id="imp-language" data-action="imp-language" aria-describedby="imp-language-hint">
+          <option value="">Their own language</option>
+          ${state.languages.map((l) => `<option value="${esc(l.code)}"${l.code === chosen ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}
+        </select>
+        <p class="hint" id="imp-language-hint">Recipes in another language are translated by Claude.</p>
+      </div>`;
+  }
+
   function sourcesHtml() {
     return `
       <p class="lede">Bring in a recipe from a file, a web page, a video or pasted text, or write it yourself. You'll check it before anything is saved.</p>
       <div id="imp-status" class="imp-status" aria-live="polite">${importStatusHtml()}</div>
+      ${languageHtml()}
       <div class="sources">
         <form class="source" data-action="import-file" data-drop>
           <h2>From a file</h2>
@@ -1369,7 +1390,7 @@ ${vars(a.colors.dark, '  ')}
     state.imp.busy = busy;
     const status = document.getElementById('imp-status');
     if (status) status.innerHTML = importStatusHtml();
-    app.querySelectorAll('.sources button, .sources input, .sources textarea').forEach((el) => { el.disabled = busy; });
+    app.querySelectorAll('.sources button, .sources input, .sources textarea, #imp-language').forEach((el) => { el.disabled = busy; });
   }
 
   function setImportStage(stage) {
@@ -1402,6 +1423,9 @@ ${vars(a.colors.dark, '  ')}
     state.imp.error = '';
     state.imp.stage = video ? 'uploading' : '';
     setImportBusy(true);
+    const language = importLanguage();
+    if (language && body instanceof FormData) body.append('language', language);
+    else if (language) body = { ...body, language };
     try {
       let data = await api(video ? 'import/video' : 'import', body instanceof FormData ? { method: 'POST', form: body } : { method: 'POST', json: body });
       if (data.job) data = await waitForVideo(data.job);
@@ -2140,6 +2164,7 @@ ${vars(a.colors.dark, '  ')}
       const data = await api('login', { method: 'POST', json: { username: form.elements.username.value, password: form.elements.password.value } });
       state.user = data.user;
       state.videoUploadMb = data.videoUploadMb || 0;
+      state.languages = data.languages || [];
       state.imp.error = '';
       route();
     } catch (e) {
@@ -2932,6 +2957,9 @@ ${vars(a.colors.dark, '  ')}
       else state.checked.delete(el.dataset.key);
     } else if (el.dataset.action === 'wake') {
       setWake(el.checked);
+    } else if (el.dataset.action === 'imp-language') {
+      state.language = el.value;
+      setPref('language', el.value);
     } else if (el.dataset.action === 'user-role') {
       changeRole(el);
     } else if (el.dataset.action === 'photo-file' || el.dataset.action === 'imp-photo-file') {

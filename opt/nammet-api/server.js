@@ -1,9 +1,10 @@
 // nammet API: login, recipe import and the admin page for the static recipe site.
 // nginx proxies /api/ here; everything else is still served by nginx directly.
 //
-//   GET  /api/me        -> { user, demo, demoHint, videoUploadMb } (user is null when signed out;
-//                          videoUploadMb only when signed in to a site that can read video files)
-//   POST /api/login     { username, password } -> { user, videoUploadMb }
+//   GET  /api/me        -> { user, demo, demoHint, languages, videoUploadMb } (user is null when signed
+//                          out; languages only when signed in, videoUploadMb only when signed in
+//                          to a site that can read video files)
+//   POST /api/login     { username, password } -> { user, languages, videoUploadMb }
 //   POST /api/logout
 //   POST /api/password  { current, password }   any signed-in user choosing their own password
 //
@@ -12,6 +13,7 @@
 //
 // Importers and admins:
 //   POST /api/import    multipart "file", or JSON { url } or { text }  -> draft recipe (nothing saved)
+//                       "language" (a code from languages) translates it; the next route takes it too
 //                       A link to a video gives 202 { job } instead, as it can take minutes
 //   POST /api/import/video    multipart "file", a saved video (needs the video tools) -> 202 { job }
 //   GET  /api/import/video/check   -> 204 if this user can upload videos here, else 401 or 403.
@@ -55,6 +57,7 @@ import { config } from './config.js';
 import * as auth from './auth.js';
 import * as settings from './settings.js';
 import { importFile, importText, importUrl, importVideoFile, importVideoUrl, isVideoUrl, sniff, ImportError } from './import/index.js';
+import { LANGUAGES } from './import/languages.js';
 import { findTools, makeWorkDir, removeWorkDir } from './import/video-tools.js';
 import { testKey, LlmError } from './import/llm.js';
 import { validateRecipe } from './import/validate.js';
@@ -174,8 +177,10 @@ function saveUpload(req, target, maxBytes) {
     }
     let saving = null;
     let name = '';
+    let language = '';
     let tooBig = false;
     let parseFailed = false;
+    bb.on('field', (field, value) => { if (field === 'language') language = value; });
     bb.on('file', (field, stream, info) => {
       name = info.filename || '';
       stream.on('limit', () => { tooBig = true; });
@@ -199,7 +204,7 @@ function saveUpload(req, target, maxBytes) {
         if (!saving) throw new HttpError(400, 'No file was uploaded.');
         await saving;
         if (tooBig) throw new HttpError(413, `Videos must be under ${Math.round(maxBytes / 1048576)} MB.`);
-        resolve(name);
+        resolve({ name, language });
       } catch (e) {
         reject(e);
       }
@@ -241,9 +246,18 @@ function adminSettings() {
   };
 }
 
-// For signed-in users: the largest video this site can read, left out without the video tools
-async function videoSupport() {
-  return (await findTools()).upload ? { videoUploadMb: Math.round(config.maxVideoBytes / 1048576) } : {};
+// For signed-in users: the languages imports can be translated into, and the largest video
+// this site can read, left out without the video tools
+async function importSupport() {
+  const languages = Object.entries(LANGUAGES).map(([code, name]) => ({ code, name }));
+  return { languages, ...((await findTools()).upload ? { videoUploadMb: Math.round(config.maxVideoBytes / 1048576) } : {}) };
+}
+
+// The language an import asked for, or '' to keep the recipe's own
+function chosenLanguage(value) {
+  if (!value) return '';
+  if (!Object.hasOwn(LANGUAGES, value)) throw new HttpError(400, "Recipes can't be translated into that language.");
+  return value;
 }
 
 /* ---------- routes ---------- */
@@ -283,7 +297,7 @@ function sendVideoJob(res, user, what, work, cleanUp = () => {}) {
 const routes = {
   'GET /api/me': async (req, res) => {
     const s = currentUser(req);
-    send(res, 200, { user: s ? auth.publicUser(s) : null, demo: config.demo, demoHint: config.demoHint, ...(s ? await videoSupport() : {}) });
+    send(res, 200, { user: s ? auth.publicUser(s) : null, demo: config.demo, demoHint: config.demoHint, ...(s ? await importSupport() : {}) });
   },
 
   'POST /api/login': async (req, res) => {
@@ -292,7 +306,7 @@ const routes = {
     if (result.error === 'rate') throw new HttpError(429, 'Too many failed sign-in attempts. Wait 15 minutes and try again.');
     if (result.error) throw new HttpError(401, 'Wrong user name or password.');
     console.log(`login ok: ${result.user.username} from ${clientIp(req)}`);
-    send(res, 200, { user: result.user, ...await videoSupport() }, { 'Set-Cookie': auth.sessionCookie(result.token) });
+    send(res, 200, { user: result.user, ...await importSupport() }, { 'Set-Cookie': auth.sessionCookie(result.token) });
   },
 
   'POST /api/logout': async (req, res) => {
@@ -322,9 +336,10 @@ const routes = {
       if (/^multipart\/form-data\b/i.test(req.headers['content-type'] || '')) {
         const file = await readUpload(req);
         what = `file ${file.filename ? logText(file.filename) : '(unnamed)'} (${file.buffer.length} bytes)`;
-        result = await importFile(file.buffer, opts);
+        result = await importFile(file.buffer, { ...opts, language: chosenLanguage(file.fields.language) });
       } else {
         const body = await readJson(req, config.maxUploadBytes);
+        opts.language = chosenLanguage(body.language);
         if (body.url && isVideoUrl(body.url)) {
           takeVideoPlace();
           return sendVideoJob(res, user, `video ${logText(body.url)}`, (onStage) => importVideoUrl(body.url, { ...opts, onStage }));
@@ -364,12 +379,14 @@ const routes = {
     try {
       dir = await makeWorkDir();
       const file = path.join(dir, 'upload');
-      const name = await saveUpload(req, file, config.maxVideoBytes);
+      const upload = await saveUpload(req, file, config.maxVideoBytes);
+      const { name } = upload;
+      const language = chosenLanguage(upload.language);
       const handle = await fs.open(file);
       const { buffer } = await handle.read(Buffer.alloc(64), 0, 64, 0).finally(() => handle.close());
       if (sniff(buffer).kind !== 'video') throw new HttpError(415, "That file isn't a video this site can read. Use MP4, MOV or WebM.");
       sendVideoJob(res, user, `video file ${name ? logText(name) : '(unnamed)'}`,
-        (onStage) => importVideoFile(file, dir, { beforeClaude: () => checkDemoAiImport(ip), onStage }), () => removeWorkDir(dir));
+        (onStage) => importVideoFile(file, dir, { beforeClaude: () => checkDemoAiImport(ip), onStage, language }), () => removeWorkDir(dir));
       started = true;
     } finally {
       if (!started) {

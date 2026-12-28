@@ -156,7 +156,7 @@ test('an uploaded video is transcribed and sent with its frames', async () => {
   const r = await importUpload({ onStage: (s) => stages.push(s) });
   assert.equal(r.recipe.title, 'Onion soup');
   assert.equal(r.method, 'claude');
-  assert.deepEqual(r.warnings.filter((w) => /amounts for/.test(w)), ["The video doesn't give amounts for: butter."]);
+  assert.deepEqual(r.warnings.filter((w) => /amounts were found/.test(w)), ["No amounts were found for: butter. Check the video in case they're shown on screen."]);
   const content = claude.requests[0].messages[0].content;
   assert.match(content[0].text, /<transcript>\nFry two onions\./);
   assert.match(content[0].text, /key=unset/, 'the tools must not see the API key');

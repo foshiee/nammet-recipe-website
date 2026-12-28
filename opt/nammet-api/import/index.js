@@ -8,6 +8,7 @@
 
 import { extractJsonLdRecipe, findRecipeObject, imageFrom, mapJsonLdRecipe, pageImage } from './jsonld.js';
 import { extractFromVideo, extractWithClaude, LlmError, requireKey } from './llm.js';
+import { declaredLanguage, LANGUAGES } from './languages.js';
 import { fetchUrl, FetchError } from './fetch-url.js';
 import { htmlToText } from './text.js';
 import { validateRecipe } from './validate.js';
@@ -63,20 +64,40 @@ function finish(recipe, method, warnings = []) {
   };
 }
 
+// Options for every import:
+// language: a key of LANGUAGES to translate into, or '' to keep the source's language
 // beforeClaude: called just before anything is sent to Claude, and may refuse by throwing
 // (demo mode's allowance, see demo.js)
-async function viaClaude(input, { beforeClaude } = {}) {
+async function viaClaude(input, { beforeClaude, language } = {}) {
   if (beforeClaude) beforeClaude();
   try {
-    return finish(await extractWithClaude(input), 'claude');
+    return finish(await extractWithClaude({ ...input, language }), 'claude');
   } catch (e) {
     if (e instanceof LlmError) throw new ImportError(e.message, e.status);
     throw e;
   }
 }
 
-async function fromSniffed(s, buffer, { url, beforeClaude } = {}) {
-  const claude = { beforeClaude };
+// Recipe data is read without Claude, so it's only sent there when it needs translating.
+// If that fails, the original is still worth having.
+async function translated(result, from, claude) {
+  const { language } = claude;
+  if (!language || from === language || result.errors.length) return result;
+  const keep = (why) => ({ ...result, warnings: [...result.warnings, why] });
+  if (!from) return keep(`The page doesn't say what language it's in, so it wasn't translated. If it isn't in ${LANGUAGES[language]}, copy the recipe into "Paste text".`);
+  try {
+    const { source, ...recipe } = result.recipe;
+    const out = await viaClaude({ kind: 'text', text: JSON.stringify(recipe) }, claude);
+    if (source) out.recipe.source = source;
+    return out;
+  } catch (e) {
+    if (!e.status) throw e; // a bug, not a refusal
+    return keep(`This wasn't translated. ${e.message}`);
+  }
+}
+
+async function fromSniffed(s, buffer, { url, beforeClaude, language } = {}) {
+  const claude = { beforeClaude, language };
   switch (s.kind) {
     case 'pdf':
       return viaClaude({ kind: 'pdf', buffer }, claude);
@@ -99,13 +120,13 @@ async function fromSniffed(s, buffer, { url, beforeClaude } = {}) {
       }
       if (looksLikeOurFormat(data)) return finish(data, 'json');
       const ld = findRecipeObject(data);
-      if (ld) return { ...finish(mapJsonLdRecipe(ld, url), 'jsonld'), photoUrl: imageFrom(ld.image) };
+      if (ld) return { ...await translated(finish(mapJsonLdRecipe(ld, url), 'jsonld'), declaredLanguage(ld), claude), photoUrl: imageFrom(ld.image) };
       throw new ImportError("That JSON file isn't a recipe in this site's format or schema.org format.");
     }
     case 'html': {
       const ld = extractJsonLdRecipe(s.text);
       const photoUrl = (ld && imageFrom(ld.image)) || pageImage(s.text);
-      if (ld) return { ...finish(mapJsonLdRecipe(ld, url), 'jsonld'), photoUrl };
+      if (ld) return { ...await translated(finish(mapJsonLdRecipe(ld, url), 'jsonld'), declaredLanguage(ld, s.text), claude), photoUrl };
       const result = await viaClaude({ kind: 'html', text: htmlToText(s.text), url }, claude);
       if (url && !result.recipe.source) result.recipe.source = url;
       return { ...result, photoUrl };
@@ -118,16 +139,16 @@ async function fromSniffed(s, buffer, { url, beforeClaude } = {}) {
 // Photos are only fetched for web pages: a saved file's image addresses may not resolve
 const withoutPhoto = ({ photoUrl, ...result }) => result;
 
-export async function importFile(buffer, { beforeClaude } = {}) {
+export async function importFile(buffer, opts = {}) {
   if (!buffer || !buffer.length) throw new ImportError('The file is empty.');
-  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, { beforeClaude }));
+  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, opts));
 }
 
-export async function importText(text, { beforeClaude } = {}) {
+export async function importText(text, opts = {}) {
   text = String(text || '').trim();
   if (!text) throw new ImportError('Paste some recipe text first.');
   const buffer = Buffer.from(text, 'utf8');
-  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, { beforeClaude }));
+  return withoutPhoto(await fromSniffed(sniff(buffer), buffer, opts));
 }
 
 const MAX_PAGE_PHOTO_BYTES = 5 * 1024 * 1024;
@@ -153,7 +174,7 @@ async function fetchPhoto(src, pageUrl) {
   return mediaType ? { mediaType, data: res.buffer.toString('base64') } : null;
 }
 
-export async function importUrl(url, maxBytes, { beforeClaude } = {}) {
+export async function importUrl(url, maxBytes, opts = {}) {
   let page;
   try {
     page = await fetchUrl(url, { maxBytes });
@@ -162,7 +183,7 @@ export async function importUrl(url, maxBytes, { beforeClaude } = {}) {
     throw e;
   }
   if (!page.buffer.length) throw new ImportError('The page was empty.');
-  const { photoUrl, ...result } = await fromSniffed(sniff(page.buffer), page.buffer, { url: page.finalUrl, beforeClaude });
+  const { photoUrl, ...result } = await fromSniffed(sniff(page.buffer), page.buffer, { ...opts, url: page.finalUrl });
   if (photoUrl) {
     const photo = await fetchPhoto(photoUrl, page.finalUrl).catch(() => null);
     if (photo) result.photo = photo;
@@ -177,11 +198,11 @@ export const isVideoUrl = (url) => parseVideoUrl(url) !== null;
 
 const MIN_CAPTION = 60; // shorter than this can't hold a recipe, so don't pay to ask
 
-async function askAboutVideo(material, { beforeClaude, onStage }) {
+async function askAboutVideo(material, { beforeClaude, onStage, language }) {
   if (beforeClaude) beforeClaude();
   onStage('converting');
   try {
-    return await extractFromVideo(material);
+    return await extractFromVideo({ ...material, language });
   } catch (e) {
     if (e instanceof LlmError) throw new ImportError(e.message, e.status);
     throw e;
@@ -199,7 +220,7 @@ function amountWarning(recipe) {
   const names = items.filter((i) => (i.amount === undefined || i.amount === null) && !i.unit).map((i) => i.name);
   if (!names.length) return [];
   const shown = names.slice(0, 8).join(', ') + (names.length > 8 ? ` and ${names.length - 8} more` : '');
-  return [`The video doesn't give amounts for: ${shown}.`];
+  return [`No amounts were found for: ${shown}. Check the video in case they're shown on screen.`];
 }
 
 function finishVideo({ recipe, complete }, warnings = []) {
@@ -211,9 +232,9 @@ function finishVideo({ recipe, complete }, warnings = []) {
 // First the caption and subtitles, which is quick and works everywhere. The video itself is
 // only downloaded when they don't hold a whole recipe and the tools are installed.
 // `pages` and `tools` are replaced in tests.
-export async function importVideoUrl(input, { beforeClaude, onStage = () => {}, pages = videoPages, tools = videoTools } = {}) {
+export async function importVideoUrl(input, { beforeClaude, language, onStage = () => {}, pages = videoPages, tools = videoTools } = {}) {
   try { requireKey(); } catch (e) { throw new ImportError(e.message, e.status); }
-  const opts = { beforeClaude, onStage };
+  const opts = { beforeClaude, onStage, language };
   const can = await tools.findTools();
   let link;
   let info = null;
@@ -263,11 +284,11 @@ export async function importVideoUrl(input, { beforeClaude, onStage = () => {}, 
 }
 
 // file: the upload, saved in the temporary folder `dir`
-export async function importVideoFile(file, dir, { beforeClaude, onStage = () => {} } = {}) {
+export async function importVideoFile(file, dir, { beforeClaude, language, onStage = () => {} } = {}) {
   try {
     requireKey();
     const { warning, seconds, ...material } = await videoTools.readUploadedVideo(file, dir, { onStage });
-    const found = await askAboutVideo(material, { beforeClaude, onStage });
+    const found = await askAboutVideo(material, { beforeClaude, onStage, language });
     if (!found.recipe) throw new ImportError("There doesn't seem to be a recipe in that video.");
     return finishVideo(found, warning ? [warning] : []);
   } catch (e) {

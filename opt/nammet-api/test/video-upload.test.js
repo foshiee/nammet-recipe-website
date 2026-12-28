@@ -111,6 +111,17 @@ test('uploads need a signed-in user and a real video under the limit', async () 
   await workDirIsEmpty();
 });
 
+test('an unknown language is refused', async () => {
+  assert.equal((await post('ann', 'import', { text: 'Soup', language: 'xx' })).status, 400);
+  assert.equal((await post('ann', 'import', { text: 'Soup', language: 'constructor' })).status, 400);
+  const form = new FormData();
+  form.append('language', 'xx');
+  form.append('file', new Blob([video(1000)]), 'dinner.mp4');
+  assert.equal((await call('ann', 'import/video', { method: 'POST', body: form })).status, 400);
+  assert.ok((await (await call('ann', 'me')).json()).languages.some((l) => l.code === 'en'));
+  await workDirIsEmpty();
+});
+
 test('the check nginx makes before taking in an upload', async () => {
   const check = async (user) => (await call(user, 'import/video/check')).status;
   assert.equal(await check(null), 401);

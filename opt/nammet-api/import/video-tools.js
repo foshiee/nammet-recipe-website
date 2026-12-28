@@ -16,8 +16,8 @@ import { config } from '../config.js';
 import { subtitleText, VideoError, PLATFORMS } from './video.js';
 
 const MIN = 60_000;
-const MAX_FRAMES = 24;
-const FRAME_EDGE = 768;
+const MAX_FRAMES = 48;
+const FRAME_EDGE = 1024;
 const MAX_OUTPUT = 4 * 1024 * 1024;
 const MAX_TRANSCRIPT_CHARS = 60_000;
 
@@ -99,8 +99,10 @@ const isTooLong = (seconds) => seconds > config.videoMaxMinutes * 60 + 1;
 
 /* ---------- steps ---------- */
 
-async function download(tools, link, dir) {
+async function download(tools, link, dir, seconds) {
   const maxSeconds = config.videoMaxMinutes * 60;
+  // Small on-screen text needs 720p. Long videos make do with 480p to stay under the size limit.
+  const height = seconds > 600 ? 480 : 720;
   const args = [
     '--ignore-config', '--no-playlist', '--no-progress', '--no-warnings', '--no-cache-dir', '--ignore-errors',
     '--use-extractors', 'youtube,tiktok,instagram',
@@ -109,7 +111,7 @@ async function download(tools, link, dir) {
     '--socket-timeout', '20', '--retries', '3',
     '--match-filters', `duration<=?${maxSeconds} & !is_live`,
     '--max-filesize', `${config.maxVideoBytes}`,
-    '--format', 'bv*+ba/b', '--format-sort', 'res:480,+size',
+    '--format', 'bv*+ba/b', '--format-sort', `res:${height},+size`,
     '--write-info-json', '--write-subs', '--write-auto-subs', '--sub-langs', '.*-orig,en', '--sub-format', 'vtt',
     '--paths', dir, '--output', 'video.%(ext)s',
     '--', link.url
@@ -162,12 +164,14 @@ async function probe(tools, file, dir) {
   return { seconds, sound: types.includes('audio') };
 }
 
-// Evenly spaced stills, small enough to be cheap but large enough to read on-screen text
+// One still a second, or evenly spaced in a longer video. Ingredients are often shown for only a
+// second or two, in small white text on a pale picture, so the stills are frequent, big enough to
+// read, and sharpened (unsharp), which puts a darker edge around text like that.
 async function grabFrames(tools, file, dir, seconds) {
-  const count = Math.min(MAX_FRAMES, Math.max(4, Math.ceil(seconds / 2)));
+  const count = Math.min(MAX_FRAMES, Math.max(4, Math.ceil(seconds)));
   await run(tools.ffmpeg, ['-v', 'error', '-nostdin', ...LOCAL_ONLY, '-i', file, '-an', '-sn',
-    '-vf', `fps=${(count / seconds).toFixed(5)},scale=${FRAME_EDGE}:${FRAME_EDGE}:force_original_aspect_ratio=decrease`,
-    '-frames:v', String(count), '-q:v', '5', path.join(dir, 'frame-%02d.jpg')], { cwd: dir, timeoutMs: 5 * MIN });
+    '-vf', `fps=${(count / seconds).toFixed(5)},scale=${FRAME_EDGE}:${FRAME_EDGE}:force_original_aspect_ratio=decrease,unsharp=13:13:2`,
+    '-frames:v', String(count), '-q:v', '3', path.join(dir, 'frame-%02d.jpg')], { cwd: dir, timeoutMs: 5 * MIN });
   const names = (await fs.readdir(dir)).filter((f) => /^frame-\d+\.jpg$/.test(f)).sort();
   return Promise.all(names.map((f) => fs.readFile(path.join(dir, f))));
 }
@@ -214,7 +218,7 @@ export async function readLinkedVideo(link, { onStage = () => {}, transcript = '
     const dir = await makeWorkDir();
     try {
       onStage('downloading');
-      const { file, subtitles, ...info } = await download(tools, link, dir);
+      const { file, subtitles, ...info } = await download(tools, link, dir, seconds);
       return { ...info, ...await readVideoFile(tools, file, dir, transcript || subtitles, onStage) };
     } finally {
       await removeWorkDir(dir);
