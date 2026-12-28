@@ -1444,7 +1444,7 @@ ${vars(a.colors.dark, '  ')}
     }
   }
 
-  async function runImport(body, { video = false } = {}) {
+  async function runImport(body, { video = false, photos = false } = {}) {
     if (state.imp.busy) return;
     state.imp.error = '';
     state.imp.stage = video ? 'uploading' : '';
@@ -1460,7 +1460,7 @@ ${vars(a.colors.dark, '  ')}
         errors: data.errors || [],
         warnings: data.warnings || []
       });
-      clearPages();
+      if (photos) clearPages(); // they're in the draft now; after any other import they still wait
       // The photo the web page publishes, offered for review like the rest
       if (data.photo) setDraftPhoto(base64Blob(data.photo.data, data.photo.mediaType));
     } catch (e) {
@@ -1481,11 +1481,11 @@ ${vars(a.colors.dark, '  ')}
     if (first) first.focus();
   }
 
+  // Ends the draft. Photos still waiting to be imported stay in the list.
   function clearImport() {
-    const d = state.imp.draft;
+    const { draft: d, pages } = state.imp;
     if (d && d.photo) URL.revokeObjectURL(d.photo.url);
-    clearPages();
-    state.imp = { busy: false, stage: '', error: '', draft: null, pages: [] };
+    state.imp = { busy: false, stage: '', error: '', draft: null, pages };
   }
 
   // "Start over" on the import screen
@@ -1665,7 +1665,7 @@ ${vars(a.colors.dark, '  ')}
       return;
     }
     imp.busy = false; // runImport() takes over
-    runImport(form);
+    runImport(form, { photos: true });
   }
 
   function importFile(file) {
@@ -2315,6 +2315,7 @@ ${vars(a.colors.dark, '  ')}
   async function logout() {
     try { await api('logout', { method: 'POST' }); } catch (e) { /* signed out locally anyway */ }
     state.user = null;
+    clearPages();
     clearImport();
     state.edit = null;
     state.admin = null;
@@ -3107,7 +3108,12 @@ ${vars(a.colors.dark, '  ')}
       setPref('language', el.value);
     } else if (el.dataset.action === 'imp-file') {
       // Emptied once its files are taken, so the same photo can be picked again after removing it
-      if (takeFiles([...el.files])) el.value = '';
+      if (takeFiles([...el.files])) {
+        el.value = '';
+        // What was focused has been redrawn or hidden, so carry on from the next thing to press
+        const next = app.querySelector('[data-action="pick-file"][data-for="imp-file"]:not(:disabled)') || document.getElementById(state.imp.pages.length ? 'imp-file-go' : 'imp-file');
+        if (next) next.focus();
+      }
     } else if (el.dataset.action === 'user-role') {
       changeRole(el);
     } else if (el.dataset.action === 'photo-file' || el.dataset.action === 'imp-photo-file') {

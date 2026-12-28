@@ -151,6 +151,7 @@ function readUploads(req, { maxBytes = config.maxUploadBytes, maxFiles = 1 } = {
     let tooBig = false;
     let tooMany = false;
     const fields = {};
+    const failed = () => reject(new HttpError(400, 'The upload could not be read.'));
     bb.on('field', (name, value) => { fields[name] = value; });
     bb.on('file', (name, stream, info) => {
       seen++;
@@ -165,10 +166,13 @@ function readUploads(req, { maxBytes = config.maxUploadBytes, maxFiles = 1 } = {
         if (!tooBig) chunks.push(c);
       });
       stream.on('limit', () => { tooBig = true; });
+      stream.on('error', failed); // cut off partway: without this, Node would exit
       stream.on('end', () => { files.push({ buffer: Buffer.concat(chunks), filename: info.filename }); });
     });
     bb.on('filesLimit', () => { tooMany = true; });
-    bb.on('error', () => reject(new HttpError(400, 'The upload could not be read.')));
+    bb.on('error', failed);
+    // Busboy would wait forever for the rest, and the import would keep its place
+    req.on('aborted', () => bb.destroy(new Error('aborted')));
     bb.on('close', () => {
       if (tooMany && maxFiles > 1) return reject(new HttpError(413, `Up to ${maxFiles} photos can be imported together.`));
       if (tooBig) {
