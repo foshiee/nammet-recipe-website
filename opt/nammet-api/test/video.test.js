@@ -40,7 +40,7 @@ Object.assign(process.env, {
   DEMO_MODE: ''
 });
 const { parseVideoUrl, objectAfter, readYouTube, readTikTok, readInstagram, subtitleText, VideoError } = await import('../import/video.js');
-const { findTools, readLinkedVideo, readUploadedVideo } = await import('../import/video-tools.js');
+const { findTools, readLinkedVideo, readUploadedVideo, stopTools } = await import('../import/video-tools.js');
 const { importFile, importVideoFile, importVideoUrl, isVideoUrl, sniff } = await import('../import/index.js');
 const { startJob, readJob } = await import('../jobs.js');
 
@@ -104,6 +104,10 @@ test('Instagram embed page', () => {
 
 test('subtitles to text', () => {
   assert.equal(subtitleText('WEBVTT\nKind: captions\n\n1\n00:00:00.000 --> 00:00:01.000 align:start\nFry the <c>onions</c>\n\n00:00:01.000 --> 00:00:02.000\nFry the onions\nuntil soft &amp; golden\n'), 'Fry the onions\nuntil soft & golden');
+  const tiktok = { utterances: [{ text: 'bring this to a boil ', start_time: 10320, text_color: '#FFFFFFFF' }, { text: 'add the pasta\nand stir' }, { text: 'and stir' }, null, { start_time: 5 }] };
+  assert.equal(subtitleText(JSON.stringify(tiktok)), 'bring this to a boil\nadd the pasta\nand stir');
+  assert.equal(subtitleText('{"utterances":[]}'), '');
+  assert.equal(subtitleText('{sizzling}\nFry the onions'), '{sizzling}\nFry the onions');
 });
 
 /* ---------- the tools ---------- */
@@ -215,6 +219,21 @@ test('one video at a time, and a failure does not block the next', async () => {
   await assert.rejects(first);
   await assert.rejects(second);
   assert.deepEqual(stages, ['waiting', 'listening']);
+  await probeSays(30);
+});
+
+test('stopping the tools also stops what they started', async () => {
+  const dir = await fs.mkdtemp(path.join(workDir, 's-'));
+  await fs.writeFile(path.join(dir, 'upload'), mp4);
+  await script('ffprobe', 'sleep 30 & echo $! > pid.new; mv pid.new pid; wait');
+  const reading = assert.rejects(readUploadedVideo(path.join(dir, 'upload'), dir), /couldn't be read/);
+  let pid;
+  while (!pid) {
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    pid = Number(await fs.readFile(path.join(dir, 'pid'), 'utf8').catch(() => 0));
+  }
+  stopTools();
+  await reading; // only once every process holding the output has gone, so well before 30 seconds
   await probeSays(30);
 });
 

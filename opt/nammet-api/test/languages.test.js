@@ -61,10 +61,10 @@ test('language codes and what a page declares', () => {
 
 test('the prompt asks for the chosen language, or keeps the original', () => {
   for (const kind of ['text', 'video']) {
-    assert.match(systemPrompt({ kind }), /Keep the source's language/);
+    assert.match(systemPrompt({ kind }), /Keep the source's language.*every step in the language the recipe itself is written or spoken in/);
     const p = systemPrompt({ kind, language: 'fr' });
     assert.match(p, /Write the recipe in French/);
-    assert.doesNotMatch(p, /Keep the source's language/);
+    assert.doesNotMatch(p, /Keep the source's language|written or spoken in/);
   }
   assert.ok(Object.keys(LANGUAGES).every((code) => languageCode(code) === code));
 });

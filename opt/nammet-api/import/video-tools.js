@@ -50,6 +50,12 @@ export async function findTools() {
 
 class ToolError extends Error {}
 
+const running = new Set();
+const kill = (child) => { try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ } };
+
+// For a command-line script that's interrupted (see tools/compare-models.js)
+export const stopTools = () => running.forEach(kill);
+
 function run(file, args, { cwd, timeoutMs }) {
   return new Promise((resolve, reject) => {
     const child = spawn(file, args, {
@@ -58,6 +64,7 @@ function run(file, args, { cwd, timeoutMs }) {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { PATH: process.env.PATH || '/usr/bin:/bin', HOME: cwd, TMPDIR: cwd, LANG: 'C.UTF-8' }
     });
+    if (child.pid) running.add(child);
     try { os.setPriority(child.pid, 10); } catch { /* the site stays responsive without it, just less so */ }
     let out = '';
     let err = '';
@@ -66,10 +73,11 @@ function run(file, args, { cwd, timeoutMs }) {
     child.stderr.setEncoding('utf8').on('data', (c) => { err = (err + c).slice(-4000); });
     const timer = setTimeout(() => {
       timedOut = true;
-      try { process.kill(-child.pid, 'SIGKILL'); } catch { /* already gone */ }
+      kill(child);
     }, timeoutMs);
     child.on('error', (e) => { clearTimeout(timer); reject(new ToolError(`${path.basename(file)}: ${e.message}`)); });
     child.on('close', (code) => {
+      running.delete(child);
       clearTimeout(timer);
       if (timedOut) reject(new ToolError(`${path.basename(file)} took too long`));
       else if (code !== 0) reject(new ToolError(`${path.basename(file)} failed (${code}): ${err.trim().split('\n').slice(-3).join(' | ')}`));
