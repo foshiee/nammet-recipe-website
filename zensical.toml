@@ -13,6 +13,8 @@ nav = [
   { "Docker" = "docker.md" },
   { "Using the service" = "using-the-service.md" },
   { "Recipe format" = "recipe-format.md" },
+  { "Runbook" = "RUNBOOK.md" },
+  { "Contributing" = "CONTRIBUTING.md" },
 ]
 
 # The Nammet design system: colours, fonts and rules from the app's

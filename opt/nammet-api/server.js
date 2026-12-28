@@ -31,7 +31,7 @@
 //   POST /api/recipes/delete       { slug, version? }   removes the recipe and its photo
 //                                  (with version, 409 { changed: true } if the file has changed since)
 //   GET  /api/admin/settings       -> appearance, Claude settings (never the key itself), options
-//   POST /api/admin/appearance     { siteName, favicon, theme, colors, fonts, radius }
+//   POST /api/admin/appearance     { siteName, favicon, theme, colors, fonts, radius, thumbnails }
 //   POST /api/admin/favicon        multipart "file" (PNG, ICO or WebP)
 //   POST /api/admin/ai             { model, effort } (null = server default)
 //   POST /api/admin/api-key        { key } (empty removes it)

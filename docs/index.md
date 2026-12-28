@@ -13,6 +13,8 @@ An optional Node service adds sign-in, recipe import (from a file, a web page, a
 - **[Docker](docker.md)**: run the published image, with volumes, settings and updating.
 - **[Using the service](using-the-service.md)**: signing in, roles, passwords and importing recipes.
 - **[Recipe format](recipe-format.md)**: the JSON spec for a recipe file.
+- **[Runbook](RUNBOOK.md)**: checking, updating, rolling back and backing up a live site.
+- **[Contributing](CONTRIBUTING.md)**: running the tests and sending changes.
 
 ## Features
 
