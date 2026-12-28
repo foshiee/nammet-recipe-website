@@ -5,7 +5,9 @@
 // loads directly, so the site keeps its look even when this service is down:
 //   theme.css    CSS variables that override the defaults at the top of style.css
 //   site.json    { name, favicon, thumbnails } read by app.js
-//   favicon.*    an SVG made from the chosen emoji, or the uploaded image
+//   favicon.*    an SVG made from the chosen emoji, or a copy of the uploaded image
+// THEME_DIR can be emptied at any time (a new Docker container starts without it), so nothing
+// may be kept only there. An uploaded icon is stored in SETTINGS_FILE too, as base64.
 //
 // Only checked values ever reach theme.css (hex colours, font keys, a whole-pixel radius),
 // which is what keeps the generated CSS safe. Colours start from one of THEMES and can be
@@ -184,7 +186,7 @@ export const DEFAULT_APPEARANCE = {
   thumbnails: false
 };
 
-const DEFAULTS = { appearance: DEFAULT_APPEARANCE, ai: { model: null, effort: null }, apiKey: null };
+const DEFAULTS = { appearance: DEFAULT_APPEARANCE, ai: { model: null, effort: null }, apiKey: null, icon: null };
 
 const IMAGE_TYPES = [
   { ext: 'png', test: (b) => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
@@ -316,18 +318,18 @@ async function writeAtomic(file, data, mode) {
 
 const version = (data) => crypto.createHash('sha256').update(data).digest('hex').slice(0, 10);
 
-async function writeThemeFiles(a) {
+async function writeThemeFiles({ appearance: a, icon }) {
   const dir = config.themeDir;
   let faviconFile;
   let faviconData;
   if (a.favicon.type === 'emoji') {
     faviconFile = 'favicon.svg';
     faviconData = renderEmojiFavicon(a.favicon.value, a.colors.light);
-    await writeAtomic(path.join(dir, faviconFile), faviconData, 0o644);
   } else {
     faviconFile = a.favicon.file;
-    faviconData = await fs.readFile(path.join(dir, faviconFile));
+    faviconData = Buffer.from(icon, 'base64');
   }
+  await writeAtomic(path.join(dir, faviconFile), faviconData, 0o644);
   // Only one favicon at a time, so an old one is never served by mistake
   for (const f of ['favicon.svg', ...IMAGE_TYPES.map((t) => `favicon.${t.ext}`)]) {
     if (f !== faviconFile) await fs.rm(path.join(dir, f), { force: true });
@@ -366,8 +368,32 @@ function merge(saved) {
     /* fall back to the server defaults */
   }
   s.apiKey = typeof saved.apiKey === 'string' && saved.apiKey ? saved.apiKey : null;
+  if (s.appearance.favicon.type === 'image' && typeof saved.icon === 'string') s.icon = saved.icon;
   return s;
 }
+
+// Makes sure an image icon has its image. Icons uploaded before the image was kept in
+// SETTINGS_FILE are only in THEME_DIR, so they're copied from there. One that can't be found
+// goes back to the default, so the rest of the look still works. Returns true if it was copied.
+async function restoreIcon(s) {
+  if (s.appearance.favicon.type !== 'image') return false;
+  const copied = !s.icon;
+  try {
+    const image = s.icon
+      ? Buffer.from(s.icon, 'base64')
+      : await fs.readFile(path.join(config.themeDir, path.basename(String(s.appearance.favicon.file))));
+    s.appearance.favicon = { type: 'image', file: `favicon.${sniffImage(image)}` };
+    s.icon = image.toString('base64');
+    return copied;
+  } catch (e) {
+    console.error(`settings: the uploaded icon is missing, so the default is used (${e.message})`);
+    s.appearance.favicon = clone(DEFAULT_APPEARANCE.favicon);
+    s.icon = null;
+    return false;
+  }
+}
+
+const writeSettings = (s) => writeAtomic(config.settingsFile, JSON.stringify(s, null, 2) + '\n', 0o600);
 
 // Called once at startup. Missing files are fine: the defaults apply.
 export async function loadSettings() {
@@ -377,8 +403,15 @@ export async function loadSettings() {
     if (e.code !== 'ENOENT') console.error(`settings: couldn't read ${config.settingsFile}: ${e.message}`);
     current = clone(DEFAULTS);
   }
+  if (await restoreIcon(current)) {
+    try {
+      await writeSettings(current);
+    } catch (e) {
+      console.error(`settings: couldn't write ${config.settingsFile}: ${e.message}`);
+    }
+  }
   try {
-    await writeThemeFiles(current.appearance);
+    await writeThemeFiles(current);
   } catch (e) {
     console.error(`settings: couldn't write the theme files in ${config.themeDir}: ${e.message}`);
   }
@@ -390,16 +423,19 @@ function change(fn) {
   const run = queue.then(async () => {
     const next = clone(current);
     await fn(next);
-    await writeAtomic(config.settingsFile, JSON.stringify(next, null, 2) + '\n', 0o600);
+    await writeSettings(next);
     current = next;
-    await writeThemeFiles(current.appearance);
+    await writeThemeFiles(current);
   });
   queue = run.catch(() => {});
   return run;
 }
 
 export function saveAppearance(input) {
-  return change((s) => { s.appearance = validateAppearance(input, s.appearance); });
+  return change((s) => {
+    s.appearance = validateAppearance(input, s.appearance);
+    if (s.appearance.favicon.type !== 'image') s.icon = null;
+  });
 }
 
 export function saveAi(input) {
@@ -414,9 +450,10 @@ export function saveApiKey(key) {
 
 export async function saveFaviconImage(buffer) {
   const ext = sniffImage(buffer);
-  const file = `favicon.${ext}`;
-  await writeAtomic(path.join(config.themeDir, file), buffer, 0o644);
-  return change((s) => { s.appearance.favicon = { type: 'image', file }; });
+  return change((s) => {
+    s.appearance.favicon = { type: 'image', file: `favicon.${ext}` };
+    s.icon = buffer.toString('base64');
+  });
 }
 
 export function appearance() {

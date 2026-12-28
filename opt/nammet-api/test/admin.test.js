@@ -311,3 +311,50 @@ test('sign-in limits hold against a burst and only lock out the guesser', async 
   for (let i = 0; i < 10; i++) await auth.login(`nobody${i}`, 'wrong', '10.9.0.3');
   assert.equal((await auth.login('burst', 'The real password 7!', '10.9.0.3')).error, 'rate');
 });
+
+test('an uploaded icon survives losing the theme folder', async () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16, 7)]);
+  const inTheme = (f) => path.join(process.env.THEME_DIR, f);
+  const readSite = async () => JSON.parse(await fs.readFile(inTheme('site.json'), 'utf8'));
+  const readSaved = async () => JSON.parse(await fs.readFile(process.env.SETTINGS_FILE, 'utf8'));
+  // What a new Docker container starts with: the saved settings and an empty theme folder
+  const emptyTheme = async () => {
+    await fs.rm(process.env.THEME_DIR, { recursive: true });
+    await fs.mkdir(process.env.THEME_DIR);
+  };
+
+  await settings.saveAppearance(appearance({ siteName: 'Icon Kitchen' }));
+  await settings.saveFaviconImage(png);
+  await emptyTheme();
+  await settings.loadSettings();
+  assert.deepEqual(await fs.readFile(inTheme('favicon.png')), png);
+  assert.equal((await readSite()).name, 'Icon Kitchen');
+  await fs.access(inTheme('theme.css'));
+  await settings.saveAppearance(settings.appearance());
+  // The image itself isn't sent to the admin page with the appearance
+  assert.deepEqual(settings.appearance().favicon, { type: 'image', file: 'favicon.png' });
+
+  // An icon uploaded before images were kept in the settings file is copied into it
+  const old = await readSaved();
+  delete old.icon;
+  await fs.writeFile(process.env.SETTINGS_FILE, JSON.stringify(old));
+  await settings.loadSettings();
+  assert.equal((await readSaved()).icon, png.toString('base64'));
+  await emptyTheme();
+  await settings.loadSettings();
+  assert.deepEqual(await fs.readFile(inTheme('favicon.png')), png);
+
+  // If the image is already gone, the icon goes back to the default and the rest is kept
+  await fs.writeFile(process.env.SETTINGS_FILE, JSON.stringify(old));
+  await emptyTheme();
+  await settings.loadSettings();
+  assert.equal((await readSite()).name, 'Icon Kitchen');
+  assert.match((await readSite()).favicon, /^theme\/favicon\.svg/);
+  assert.deepEqual(settings.appearance().favicon, settings.DEFAULT_APPEARANCE.favicon);
+  await settings.saveAppearance(settings.appearance());
+
+  // Going back to an emoji drops the stored image
+  await settings.saveFaviconImage(png);
+  await settings.saveAppearance(appearance());
+  assert.equal((await readSaved()).icon, null);
+});
